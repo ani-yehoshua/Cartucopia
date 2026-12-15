@@ -1,0 +1,2 @@
+- [Household sharing model](household-sharing.md) — separate accounts join one household to share kitchen data.
+- [Waste and savings statistics](waste-stats-honesty.md) — count no-waste streaks only for weeks with explicit food-use tracking.

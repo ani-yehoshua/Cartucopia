@@ -1,0 +1,28 @@
+kind = "web"
+previewPath = "/"
+title = "Cartucopia"
+description = "Cartucopia is a playful household kitchen app for tracking pantry groceries, reducing food waste, planning meals, and building shared grocery lists."
+version = "1.0.0"
+id = "artifacts/pantry-pal"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 25193
+
+[services.development]
+run = "pnpm --filter @workspace/pantry-pal run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/pantry-pal", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/pantry-pal/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "25193"
+BASE_PATH = "/"
