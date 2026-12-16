@@ -6,11 +6,11 @@
  * OpenAPI spec version: 0.1.0
  */
 
-export type PantryPhotoInputMimeType = typeof PantryPhotoInputMimeType[keyof typeof PantryPhotoInputMimeType];
-
+export type PantryPhotoInputMimeType =
+  (typeof PantryPhotoInputMimeType)[keyof typeof PantryPhotoInputMimeType];
 
 export const PantryPhotoInputMimeType = {
-  'image/jpeg': 'image/jpeg',
-  'image/png': 'image/png',
-  'image/webp': 'image/webp',
+  "image/jpeg": "image/jpeg",
+  "image/png": "image/png",
+  "image/webp": "image/webp",
 } as const;

@@ -8,9 +8,9 @@
 
 export interface FriendProfileUpdate {
   /**
-     * @minLength 3
-     * @maxLength 24
-     * @pattern ^[a-zA-Z0-9_]+$
-     */
+   * @minLength 3
+   * @maxLength 24
+   * @pattern ^[a-zA-Z0-9_]+$
+   */
   username: string;
 }

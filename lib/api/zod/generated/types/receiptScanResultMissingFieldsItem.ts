@@ -6,11 +6,11 @@
  * OpenAPI spec version: 0.1.0
  */
 
-export type ReceiptScanResultMissingFieldsItem = typeof ReceiptScanResultMissingFieldsItem[keyof typeof ReceiptScanResultMissingFieldsItem];
-
+export type ReceiptScanResultMissingFieldsItem =
+  (typeof ReceiptScanResultMissingFieldsItem)[keyof typeof ReceiptScanResultMissingFieldsItem];
 
 export const ReceiptScanResultMissingFieldsItem = {
-  store: 'store',
-  purchaseDate: 'purchaseDate',
-  total: 'total',
+  store: "store",
+  purchaseDate: "purchaseDate",
+  total: "total",
 } as const;

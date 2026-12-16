@@ -71,3 +71,22 @@ export const householdStateTable = pgTable("household_state", {
   revision: integer("revision").notNull().default(0),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+/** Receipt photos a household explicitly chose to keep. Readable only by that household's members. */
+export const receiptUploadsTable = pgTable(
+  "receipt_uploads",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    householdId: uuid("household_id")
+      .notNull()
+      .references(() => householdsTable.id, { onDelete: "cascade" }),
+    userId: varchar("user_id")
+      .notNull()
+      .references(() => usersTable.id, { onDelete: "cascade" }),
+    objectPath: varchar("object_path", { length: 500 }).notNull().unique(),
+    contentType: varchar("content_type", { length: 80 }).notNull(),
+    size: integer("size").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("receipt_uploads_household_idx").on(table.householdId)],
+);

@@ -8,8 +8,8 @@
 
 export interface FriendRequestInput {
   /**
-     * @minLength 3
-     * @maxLength 24
-     */
+   * @minLength 3
+   * @maxLength 24
+   */
   username: string;
 }

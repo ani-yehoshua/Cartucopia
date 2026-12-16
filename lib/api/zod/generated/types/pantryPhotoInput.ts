@@ -5,7 +5,7 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
-import type { PantryPhotoInputMimeType } from './pantryPhotoInputMimeType';
+import type { PantryPhotoInputMimeType } from "./pantryPhotoInputMimeType.ts";
 
 export interface PantryPhotoInput {
   /** Base64-encoded image data without a data URL prefix */

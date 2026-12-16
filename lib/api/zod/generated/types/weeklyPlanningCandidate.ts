@@ -5,37 +5,37 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
-import type { WeeklyPlanningCandidateSource } from './weeklyPlanningCandidateSource';
+import type { WeeklyPlanningCandidateSource } from "./weeklyPlanningCandidateSource.ts";
 
 export interface WeeklyPlanningCandidate {
   /**
-     * @minLength 1
-     * @maxLength 120
-     */
+   * @minLength 1
+   * @maxLength 120
+   */
   id: string;
   /**
-     * @minLength 1
-     * @maxLength 120
-     */
+   * @minLength 1
+   * @maxLength 120
+   */
   name: string;
   /** @maxLength 60 */
   category: string;
   /** @maxLength 500 */
   description: string;
   /**
-     * @maxItems 80
-     * @items.maxLength 160
-     */
+   * @maxItems 80
+   * @items.maxLength 160
+   */
   ingredients: string[];
   /**
-     * @minimum 0
-     * @maximum 600
-     */
+   * @minimum 0
+   * @maximum 600
+   */
   prepMinutes: number;
   /**
-     * @minimum 0
-     * @maximum 100000
-     */
+   * @minimum 0
+   * @maximum 100000
+   */
   priceEstimate: number;
   /** @maxLength 80 */
   store: string;

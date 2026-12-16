@@ -5,7 +5,7 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
-import type { WeeklyPlanningSession } from './weeklyPlanningSession';
+import type { WeeklyPlanningSession } from "./weeklyPlanningSession.ts";
 
 export interface WeeklyPlanningResponse {
   sessions: WeeklyPlanningSession[];

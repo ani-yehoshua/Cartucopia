@@ -6,10 +6,10 @@
  * OpenAPI spec version: 0.1.0
  */
 
-export type FriendChallengeInputType = typeof FriendChallengeInputType[keyof typeof FriendChallengeInputType];
-
+export type FriendChallengeInputType =
+  (typeof FriendChallengeInputType)[keyof typeof FriendChallengeInputType];
 
 export const FriendChallengeInputType = {
-  'no-waste-week': 'no-waste-week',
-  'pantry-clean-out': 'pantry-clean-out',
+  "no-waste-week": "no-waste-week",
+  "pantry-clean-out": "pantry-clean-out",
 } as const;

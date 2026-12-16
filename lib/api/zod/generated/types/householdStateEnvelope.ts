@@ -5,7 +5,7 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
-import type { HouseholdStateData } from './householdStateData';
+import type { HouseholdStateData } from "./householdStateData.ts";
 
 export interface HouseholdStateEnvelope {
   data: HouseholdStateData | null;

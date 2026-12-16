@@ -5,7 +5,7 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
-import type { MealSuggestionCategory } from './mealSuggestionCategory';
+import type { MealSuggestionCategory } from "./mealSuggestionCategory.ts";
 
 export interface MealSuggestion {
   name: string;

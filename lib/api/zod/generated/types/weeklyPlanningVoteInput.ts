@@ -9,9 +9,9 @@
 export interface WeeklyPlanningVoteInput {
   sessionId: string;
   /**
-     * @minLength 1
-     * @maxLength 120
-     */
+   * @minLength 1
+   * @maxLength 120
+   */
   itemId: string;
   vote: boolean;
 }

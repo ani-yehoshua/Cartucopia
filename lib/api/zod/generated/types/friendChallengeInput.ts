@@ -5,13 +5,13 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
-import type { FriendChallengeInputType } from './friendChallengeInputType';
+import type { FriendChallengeInputType } from "./friendChallengeInputType.ts";
 
 export interface FriendChallengeInput {
   type: FriendChallengeInputType;
   /**
-     * @minItems 1
-     * @maxItems 20
-     */
+   * @minItems 1
+   * @maxItems 20
+   */
   participantUserIds: string[];
 }

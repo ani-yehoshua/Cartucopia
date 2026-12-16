@@ -6,11 +6,11 @@
  * OpenAPI spec version: 0.1.0
  */
 
-export type ReceiptPhotoInputMimeType = typeof ReceiptPhotoInputMimeType[keyof typeof ReceiptPhotoInputMimeType];
-
+export type ReceiptPhotoInputMimeType =
+  (typeof ReceiptPhotoInputMimeType)[keyof typeof ReceiptPhotoInputMimeType];
 
 export const ReceiptPhotoInputMimeType = {
-  'image/jpeg': 'image/jpeg',
-  'image/png': 'image/png',
-  'image/webp': 'image/webp',
+  "image/jpeg": "image/jpeg",
+  "image/png": "image/png",
+  "image/webp": "image/webp",
 } as const;

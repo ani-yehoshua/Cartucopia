@@ -6,11 +6,11 @@
  * OpenAPI spec version: 0.1.0
  */
 
-export type MealPhotoUploadInputContentType = typeof MealPhotoUploadInputContentType[keyof typeof MealPhotoUploadInputContentType];
-
+export type MealPhotoUploadInputContentType =
+  (typeof MealPhotoUploadInputContentType)[keyof typeof MealPhotoUploadInputContentType];
 
 export const MealPhotoUploadInputContentType = {
-  'image/jpeg': 'image/jpeg',
-  'image/png': 'image/png',
-  'image/webp': 'image/webp',
+  "image/jpeg": "image/jpeg",
+  "image/png": "image/png",
+  "image/webp": "image/webp",
 } as const;

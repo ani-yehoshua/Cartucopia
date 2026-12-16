@@ -6,11 +6,11 @@
  * OpenAPI spec version: 0.1.0
  */
 
-export type FriendConnectionStatus = typeof FriendConnectionStatus[keyof typeof FriendConnectionStatus];
-
+export type FriendConnectionStatus =
+  (typeof FriendConnectionStatus)[keyof typeof FriendConnectionStatus];
 
 export const FriendConnectionStatus = {
-  pending_incoming: 'pending_incoming',
-  pending_outgoing: 'pending_outgoing',
-  accepted: 'accepted',
+  pending_incoming: "pending_incoming",
+  pending_outgoing: "pending_outgoing",
+  accepted: "accepted",
 } as const;

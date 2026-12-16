@@ -8,8 +8,8 @@
 
 export interface CreateHouseholdInput {
   /**
-     * @minLength 1
-     * @maxLength 80
-     */
+   * @minLength 1
+   * @maxLength 80
+   */
   name: string;
 }

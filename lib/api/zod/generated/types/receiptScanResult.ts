@@ -5,23 +5,31 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
-import type { ReceiptScanResultMissingFieldsItem } from './receiptScanResultMissingFieldsItem';
+import type { ReceiptLineItem } from "./receiptLineItem.ts";
+import type { ReceiptScanResultMissingFieldsItem } from "./receiptScanResultMissingFieldsItem.ts";
 
 /**
  * Receipt details for the user to review and correct before saving.
  */
 export interface ReceiptScanResult {
   /**
-     * @maxLength 100
-     * @nullable
-     */
+   * @maxLength 100
+   * @nullable
+   */
   store: string | null;
   /** @nullable */
   purchaseDate: Date | null;
   /**
-     * @minimum 0
-     * @nullable
-     */
+   * @minimum 0
+   * @nullable
+   */
   total: number | null;
+  /**
+   * @minimum 0
+   * @nullable
+   */
+  subtotal: number | null;
+  /** @maxItems 80 */
+  items: ReceiptLineItem[];
   missingFields: ReceiptScanResultMissingFieldsItem[];
 }

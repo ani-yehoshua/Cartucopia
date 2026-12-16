@@ -6,12 +6,12 @@
  * OpenAPI spec version: 0.1.0
  */
 
-export type WeeklyPlanningCandidateSource = typeof WeeklyPlanningCandidateSource[keyof typeof WeeklyPlanningCandidateSource];
-
+export type WeeklyPlanningCandidateSource =
+  (typeof WeeklyPlanningCandidateSource)[keyof typeof WeeklyPlanningCandidateSource];
 
 export const WeeklyPlanningCandidateSource = {
-  saved: 'saved',
-  imported: 'imported',
-  'pantry-suggestion': 'pantry-suggestion',
-  'grocery-list': 'grocery-list',
+  saved: "saved",
+  imported: "imported",
+  "pantry-suggestion": "pantry-suggestion",
+  "grocery-list": "grocery-list",
 } as const;

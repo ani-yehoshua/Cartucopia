@@ -6,13 +6,13 @@
  * OpenAPI spec version: 0.1.0
  */
 
-export type RecipePhotoExtractionCategory = typeof RecipePhotoExtractionCategory[keyof typeof RecipePhotoExtractionCategory];
-
+export type RecipePhotoExtractionCategory =
+  (typeof RecipePhotoExtractionCategory)[keyof typeof RecipePhotoExtractionCategory];
 
 export const RecipePhotoExtractionCategory = {
-  breakfast: 'breakfast',
-  entree: 'entree',
-  soup: 'soup',
-  side: 'side',
-  snack: 'snack',
+  breakfast: "breakfast",
+  entree: "entree",
+  soup: "soup",
+  side: "side",
+  snack: "snack",
 } as const;

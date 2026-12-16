@@ -9,13 +9,13 @@ export interface HealthStatus {
   status: string;
 }
 
-export type PantryPhotoInputMimeType = typeof PantryPhotoInputMimeType[keyof typeof PantryPhotoInputMimeType];
-
+export type PantryPhotoInputMimeType =
+  (typeof PantryPhotoInputMimeType)[keyof typeof PantryPhotoInputMimeType];
 
 export const PantryPhotoInputMimeType = {
-  'image/jpeg': 'image/jpeg',
-  'image/png': 'image/png',
-  'image/webp': 'image/webp',
+  "image/jpeg": "image/jpeg",
+  "image/png": "image/png",
+  "image/webp": "image/webp",
 } as const;
 
 export interface PantryPhotoInput {
@@ -37,15 +37,15 @@ export interface MealSuggestionInput {
   dietaryNotes?: string;
 }
 
-export type MealSuggestionCategory = typeof MealSuggestionCategory[keyof typeof MealSuggestionCategory];
-
+export type MealSuggestionCategory =
+  (typeof MealSuggestionCategory)[keyof typeof MealSuggestionCategory];
 
 export const MealSuggestionCategory = {
-  breakfast: 'breakfast',
-  entree: 'entree',
-  soup: 'soup',
-  side: 'side',
-  snack: 'snack',
+  breakfast: "breakfast",
+  entree: "entree",
+  soup: "soup",
+  side: "side",
+  snack: "snack",
 } as const;
 
 export interface MealSuggestion {
@@ -56,15 +56,15 @@ export interface MealSuggestion {
   prepMinutes: number;
 }
 
-export type MealRemixInputPlannedMealCategory = typeof MealRemixInputPlannedMealCategory[keyof typeof MealRemixInputPlannedMealCategory];
-
+export type MealRemixInputPlannedMealCategory =
+  (typeof MealRemixInputPlannedMealCategory)[keyof typeof MealRemixInputPlannedMealCategory];
 
 export const MealRemixInputPlannedMealCategory = {
-  breakfast: 'breakfast',
-  entree: 'entree',
-  soup: 'soup',
-  side: 'side',
-  snack: 'snack',
+  breakfast: "breakfast",
+  entree: "entree",
+  soup: "soup",
+  side: "side",
+  snack: "snack",
 } as const;
 
 export interface MealRemixInput {
@@ -77,15 +77,15 @@ export interface MealRemixInput {
   previousSuggestions: string[];
 }
 
-export type MealRemixSuggestionCategory = typeof MealRemixSuggestionCategory[keyof typeof MealRemixSuggestionCategory];
-
+export type MealRemixSuggestionCategory =
+  (typeof MealRemixSuggestionCategory)[keyof typeof MealRemixSuggestionCategory];
 
 export const MealRemixSuggestionCategory = {
-  breakfast: 'breakfast',
-  entree: 'entree',
-  soup: 'soup',
-  side: 'side',
-  snack: 'snack',
+  breakfast: "breakfast",
+  entree: "entree",
+  soup: "soup",
+  side: "side",
+  snack: "snack",
 } as const;
 
 export interface MealRemixSuggestion {
@@ -98,32 +98,32 @@ export interface MealRemixSuggestion {
   whyDifferent: string;
 }
 
-export type RecipePhotoInputMimeType = typeof RecipePhotoInputMimeType[keyof typeof RecipePhotoInputMimeType];
-
+export type RecipePhotoInputMimeType =
+  (typeof RecipePhotoInputMimeType)[keyof typeof RecipePhotoInputMimeType];
 
 export const RecipePhotoInputMimeType = {
-  'image/jpeg': 'image/jpeg',
-  'image/png': 'image/png',
-  'image/webp': 'image/webp',
+  "image/jpeg": "image/jpeg",
+  "image/png": "image/png",
+  "image/webp": "image/webp",
 } as const;
 
 export interface RecipePhotoInput {
   /**
-     * Base64-encoded image data without a data URL prefix
-     * @minLength 1
-     * @maxLength 4500000
-     */
+   * Base64-encoded image data without a data URL prefix
+   * @minLength 1
+   * @maxLength 4500000
+   */
   imageData: string;
   mimeType: RecipePhotoInputMimeType;
 }
 
-export type ReceiptPhotoInputMimeType = typeof ReceiptPhotoInputMimeType[keyof typeof ReceiptPhotoInputMimeType];
-
+export type ReceiptPhotoInputMimeType =
+  (typeof ReceiptPhotoInputMimeType)[keyof typeof ReceiptPhotoInputMimeType];
 
 export const ReceiptPhotoInputMimeType = {
-  'image/jpeg': 'image/jpeg',
-  'image/png': 'image/png',
-  'image/webp': 'image/webp',
+  "image/jpeg": "image/jpeg",
+  "image/png": "image/png",
+  "image/webp": "image/webp",
 } as const;
 
 /**
@@ -131,60 +131,87 @@ export const ReceiptPhotoInputMimeType = {
  */
 export interface ReceiptPhotoInput {
   /**
-     * Base64-encoded image data without a data URL prefix
-     * @minLength 1
-     * @maxLength 4500000
-     */
+   * Base64-encoded image data without a data URL prefix
+   * @minLength 1
+   * @maxLength 4500000
+   */
   imageData: string;
   mimeType: ReceiptPhotoInputMimeType;
 }
 
-export type ReceiptScanResultMissingFieldsItem = typeof ReceiptScanResultMissingFieldsItem[keyof typeof ReceiptScanResultMissingFieldsItem];
-
+export type ReceiptScanResultMissingFieldsItem =
+  (typeof ReceiptScanResultMissingFieldsItem)[keyof typeof ReceiptScanResultMissingFieldsItem];
 
 export const ReceiptScanResultMissingFieldsItem = {
-  store: 'store',
-  purchaseDate: 'purchaseDate',
-  total: 'total',
+  store: "store",
+  purchaseDate: "purchaseDate",
+  total: "total",
 } as const;
+
+/**
+ * One purchased line read from a receipt.
+ */
+export interface ReceiptLineItem {
+  /**
+   * @minLength 1
+   * @maxLength 120
+   */
+  name: string;
+  /** @minimum 0 */
+  quantity: number;
+  /**
+   * @minimum 0
+   * @nullable
+   */
+  unitPrice: number | null;
+  /** @minimum 0 */
+  lineTotal: number;
+}
 
 /**
  * Receipt details for the user to review and correct before saving.
  */
 export interface ReceiptScanResult {
   /**
-     * @maxLength 100
-     * @nullable
-     */
+   * @maxLength 100
+   * @nullable
+   */
   store: string | null;
   /** @nullable */
   purchaseDate: string | null;
   /**
-     * @minimum 0
-     * @nullable
-     */
+   * @minimum 0
+   * @nullable
+   */
   total: number | null;
+  /**
+   * @minimum 0
+   * @nullable
+   */
+  subtotal: number | null;
+  /** @maxItems 80 */
+  items: ReceiptLineItem[];
   missingFields: ReceiptScanResultMissingFieldsItem[];
 }
 
-export type RecipePhotoExtractionCategory = typeof RecipePhotoExtractionCategory[keyof typeof RecipePhotoExtractionCategory];
-
+export type RecipePhotoExtractionCategory =
+  (typeof RecipePhotoExtractionCategory)[keyof typeof RecipePhotoExtractionCategory];
 
 export const RecipePhotoExtractionCategory = {
-  breakfast: 'breakfast',
-  entree: 'entree',
-  soup: 'soup',
-  side: 'side',
-  snack: 'snack',
+  breakfast: "breakfast",
+  entree: "entree",
+  soup: "soup",
+  side: "side",
+  snack: "snack",
 } as const;
 
-export type RecipePhotoExtractionMissingFieldsItem = typeof RecipePhotoExtractionMissingFieldsItem[keyof typeof RecipePhotoExtractionMissingFieldsItem];
-
+export type RecipePhotoExtractionMissingFieldsItem =
+  (typeof RecipePhotoExtractionMissingFieldsItem)[keyof typeof RecipePhotoExtractionMissingFieldsItem];
 
 export const RecipePhotoExtractionMissingFieldsItem = {
-  ingredients: 'ingredients',
-  instructions: 'instructions',
-  prepMinutes: 'prepMinutes',
+  ingredients: "ingredients",
+  instructions: "instructions",
+  prepMinutes: "prepMinutes",
 } as const;
 
 /**
@@ -192,31 +219,134 @@ export const RecipePhotoExtractionMissingFieldsItem = {
  */
 export interface RecipePhotoExtraction {
   /**
-     * @minLength 1
-     * @maxLength 120
-     */
+   * @minLength 1
+   * @maxLength 120
+   */
   title: string;
   category: RecipePhotoExtractionCategory;
   /** @maxLength 500 */
   description: string;
   /**
-     * @maxItems 80
-     * @items.minLength 1
-     * @items.maxLength 200
-     */
+   * @maxItems 80
+   * @items.minLength 1
+   * @items.maxLength 200
+   */
   ingredients: string[];
   /**
-     * @maxItems 80
-     * @items.minLength 1
-     * @items.maxLength 1000
-     */
+   * @maxItems 80
+   * @items.minLength 1
+   * @items.maxLength 1000
+   */
   instructions: string[];
   /**
-     * @minimum 1
-     * @maximum 600
-     */
+   * @minimum 1
+   * @maximum 600
+   */
   prepMinutes?: number;
   missingFields: RecipePhotoExtractionMissingFieldsItem[];
+}
+
+export type MealPhotoInputMimeType =
+  (typeof MealPhotoInputMimeType)[keyof typeof MealPhotoInputMimeType];
+
+export const MealPhotoInputMimeType = {
+  "image/jpeg": "image/jpeg",
+  "image/png": "image/png",
+  "image/webp": "image/webp",
+} as const;
+
+export interface MealPhotoInput {
+  /**
+   * Base64 image bytes without a data URL prefix
+   * @minLength 100
+   * @maxLength 4500000
+   */
+  imageData: string;
+  mimeType: MealPhotoInputMimeType;
+}
+
+export interface MealPhoto {
+  imageUrl: string;
+}
+
+export interface RecipeLinkInput {
+  /**
+   * @minLength 4
+   * @maxLength 2048
+   */
+  url: string;
+}
+
+export type RecipeLinkImportStatus =
+  (typeof RecipeLinkImportStatus)[keyof typeof RecipeLinkImportStatus];
+
+export const RecipeLinkImportStatus = {
+  complete: "complete",
+  partial: "partial",
+  unreadable: "unreadable",
+} as const;
+
+export type RecipeLinkImportPlatform =
+  (typeof RecipeLinkImportPlatform)[keyof typeof RecipeLinkImportPlatform];
+
+export const RecipeLinkImportPlatform = {
+  tiktok: "tiktok",
+  instagram: "instagram",
+  youtube: "youtube",
+  web: "web",
+} as const;
+
+export type RecipeLinkImportCategory =
+  (typeof RecipeLinkImportCategory)[keyof typeof RecipeLinkImportCategory];
+
+export const RecipeLinkImportCategory = {
+  breakfast: "breakfast",
+  entree: "entree",
+  soup: "soup",
+  side: "side",
+  snack: "snack",
+} as const;
+
+export type RecipeLinkImportMissingFieldsItem =
+  (typeof RecipeLinkImportMissingFieldsItem)[keyof typeof RecipeLinkImportMissingFieldsItem];
+
+export const RecipeLinkImportMissingFieldsItem = {
+  ingredients: "ingredients",
+  instructions: "instructions",
+  prepMinutes: "prepMinutes",
+} as const;
+
+/**
+ * Recipe fields read from a link. status is complete when ingredients and steps were found, partial when only some details were found, and unreadable when nothing useful could be read (message explains why).
+ */
+export interface RecipeLinkImport {
+  status: RecipeLinkImportStatus;
+  message?: string;
+  sourceUrl: string;
+  platform: RecipeLinkImportPlatform;
+  siteName?: string;
+  /** @maxLength 120 */
+  title: string;
+  category: RecipeLinkImportCategory;
+  /** @maxLength 500 */
+  description: string;
+  /** @maxItems 80 */
+  ingredients: string[];
+  /** @maxItems 80 */
+  instructions: string[];
+  /**
+   * @minimum 1
+   * @maximum 600
+   */
+  prepMinutes?: number;
+  /** A copy of the recipe photo kept in App Storage. */
+  imageUrl?: string;
+  /** The original photo address, shown only as a link. */
+  imageSourceUrl?: string;
+  creatorName?: string;
+  creatorHandle?: string;
+  creatorUrl?: string;
+  missingFields: RecipeLinkImportMissingFieldsItem[];
 }
 
 export interface AuthUser {
@@ -235,12 +365,12 @@ export interface AuthUserEnvelope {
   user: AuthUser | null;
 }
 
-export type HouseholdSummaryRole = typeof HouseholdSummaryRole[keyof typeof HouseholdSummaryRole];
-
+export type HouseholdSummaryRole =
+  (typeof HouseholdSummaryRole)[keyof typeof HouseholdSummaryRole];
 
 export const HouseholdSummaryRole = {
-  owner: 'owner',
-  member: 'member',
+  owner: "owner",
+  member: "member",
 } as const;
 
 export interface HouseholdSummary {
@@ -258,17 +388,17 @@ export interface HouseholdEnvelope {
 
 export interface CreateHouseholdInput {
   /**
-     * @minLength 1
-     * @maxLength 80
-     */
+   * @minLength 1
+   * @maxLength 80
+   */
   name: string;
 }
 
 export interface JoinHouseholdInput {
   /**
-     * @minLength 16
-     * @maxLength 128
-     */
+   * @minLength 16
+   * @maxLength 128
+   */
   inviteCode: string;
 }
 
@@ -277,7 +407,9 @@ export interface HouseholdInvite {
   expiresAt: string;
 }
 
-export interface HouseholdStateData { [key: string]: unknown }
+export interface HouseholdStateData {
+  [key: string]: unknown;
+}
 
 export interface HouseholdStateEnvelope {
   data: HouseholdStateData | null;
@@ -293,45 +425,45 @@ export interface HouseholdStateUpdate {
   expectedRevision: number;
 }
 
-export type WeeklyPlanningCandidateSource = typeof WeeklyPlanningCandidateSource[keyof typeof WeeklyPlanningCandidateSource];
-
+export type WeeklyPlanningCandidateSource =
+  (typeof WeeklyPlanningCandidateSource)[keyof typeof WeeklyPlanningCandidateSource];
 
 export const WeeklyPlanningCandidateSource = {
-  saved: 'saved',
-  imported: 'imported',
-  'pantry-suggestion': 'pantry-suggestion',
-  'grocery-list': 'grocery-list',
+  saved: "saved",
+  imported: "imported",
+  "pantry-suggestion": "pantry-suggestion",
+  "grocery-list": "grocery-list",
 } as const;
 
 export interface WeeklyPlanningCandidate {
   /**
-     * @minLength 1
-     * @maxLength 120
-     */
+   * @minLength 1
+   * @maxLength 120
+   */
   id: string;
   /**
-     * @minLength 1
-     * @maxLength 120
-     */
+   * @minLength 1
+   * @maxLength 120
+   */
   name: string;
   /** @maxLength 60 */
   category: string;
   /** @maxLength 500 */
   description: string;
   /**
-     * @maxItems 80
-     * @items.maxLength 160
-     */
+   * @maxItems 80
+   * @items.maxLength 160
+   */
   ingredients: string[];
   /**
-     * @minimum 0
-     * @maximum 600
-     */
+   * @minimum 0
+   * @maximum 600
+   */
   prepMinutes: number;
   /**
-     * @minimum 0
-     * @maximum 100000
-     */
+   * @minimum 0
+   * @maximum 100000
+   */
   priceEstimate: number;
   /** @maxLength 80 */
   store: string;
@@ -353,12 +485,12 @@ export interface WeeklyPlanningItem {
   plannedDate: string | null;
 }
 
-export type WeeklyPlanningSessionKind = typeof WeeklyPlanningSessionKind[keyof typeof WeeklyPlanningSessionKind];
-
+export type WeeklyPlanningSessionKind =
+  (typeof WeeklyPlanningSessionKind)[keyof typeof WeeklyPlanningSessionKind];
 
 export const WeeklyPlanningSessionKind = {
-  dinners: 'dinners',
-  groceries: 'groceries',
+  dinners: "dinners",
+  groceries: "groceries",
 } as const;
 
 export interface WeeklyPlanningSession {
@@ -383,9 +515,9 @@ export interface WeeklyPlanningSessionInput {
 export interface WeeklyPlanningVoteInput {
   sessionId: string;
   /**
-     * @minLength 1
-     * @maxLength 120
-     */
+   * @minLength 1
+   * @maxLength 120
+   */
   itemId: string;
   vote: boolean;
 }
@@ -408,10 +540,10 @@ export interface FriendProfile {
 
 export interface FriendProfileUpdate {
   /**
-     * @minLength 3
-     * @maxLength 24
-     * @pattern ^[a-zA-Z0-9_]+$
-     */
+   * @minLength 3
+   * @maxLength 24
+   * @pattern ^[a-zA-Z0-9_]+$
+   */
   username: string;
 }
 
@@ -428,20 +560,20 @@ export interface FriendSearchResponse {
   account: FriendAccount | null;
 }
 
-export type FriendConnectionStatus = typeof FriendConnectionStatus[keyof typeof FriendConnectionStatus];
-
+export type FriendConnectionStatus =
+  (typeof FriendConnectionStatus)[keyof typeof FriendConnectionStatus];
 
 export const FriendConnectionStatus = {
-  pending_incoming: 'pending_incoming',
-  pending_outgoing: 'pending_outgoing',
-  accepted: 'accepted',
+  pending_incoming: "pending_incoming",
+  pending_outgoing: "pending_outgoing",
+  accepted: "accepted",
 } as const;
 
-export type FriendConnection = FriendAccount & ({
+export type FriendConnection = FriendAccount & {
   status: FriendConnectionStatus;
   /** @nullable */
   requestId: string | null;
-});
+};
 
 export interface FriendsResponse {
   connections: FriendConnection[];
@@ -449,9 +581,9 @@ export interface FriendsResponse {
 
 export interface FriendRequestInput {
   /**
-     * @minLength 3
-     * @maxLength 24
-     */
+   * @minLength 3
+   * @maxLength 24
+   */
   username: string;
 }
 
@@ -462,31 +594,31 @@ export interface FriendInvite {
 
 export interface FriendInviteAcceptInput {
   /**
-     * @minLength 16
-     * @maxLength 128
-     */
+   * @minLength 16
+   * @maxLength 128
+   */
   inviteCode: string;
 }
 
-export type MealPhotoUploadInputContentType = typeof MealPhotoUploadInputContentType[keyof typeof MealPhotoUploadInputContentType];
-
+export type MealPhotoUploadInputContentType =
+  (typeof MealPhotoUploadInputContentType)[keyof typeof MealPhotoUploadInputContentType];
 
 export const MealPhotoUploadInputContentType = {
-  'image/jpeg': 'image/jpeg',
-  'image/png': 'image/png',
-  'image/webp': 'image/webp',
+  "image/jpeg": "image/jpeg",
+  "image/png": "image/png",
+  "image/webp": "image/webp",
 } as const;
 
 export interface MealPhotoUploadInput {
   /**
-     * @minLength 1
-     * @maxLength 200
-     */
+   * @minLength 1
+   * @maxLength 200
+   */
   name: string;
   /**
-     * @minimum 1
-     * @maximum 8388608
-     */
+   * @minimum 1
+   * @maximum 8388608
+   */
   size: number;
   contentType: MealPhotoUploadInputContentType;
 }
@@ -501,9 +633,9 @@ export interface MealPostInput {
   caption: string;
   mediaUploadId: string;
   /**
-     * @maxLength 120
-     * @nullable
-     */
+   * @maxLength 120
+   * @nullable
+   */
   recipeId: string | null;
 }
 
@@ -548,22 +680,22 @@ export interface MealPost {
 
 export interface MealPostCommentInput {
   /**
-     * @minLength 1
-     * @maxLength 500
-     */
+   * @minLength 1
+   * @maxLength 500
+   */
   text: string;
 }
 
-export type MealPostReactionInputEmoji = typeof MealPostReactionInputEmoji[keyof typeof MealPostReactionInputEmoji];
-
+export type MealPostReactionInputEmoji =
+  (typeof MealPostReactionInputEmoji)[keyof typeof MealPostReactionInputEmoji];
 
 export const MealPostReactionInputEmoji = {
-  '❤️': '❤️',
-  '😍': '😍',
-  '👏': '👏',
-  '🤤': '🤤',
-  '✨': '✨',
-  '🙌': '🙌',
+  "❤️": "❤️",
+  "😍": "😍",
+  "👏": "👏",
+  "🤤": "🤤",
+  "✨": "✨",
+  "🙌": "🙌",
 } as const;
 
 export interface MealPostReactionInput {
@@ -587,9 +719,9 @@ export interface RecipeSnapshot {
 export interface RecipeShareInput {
   recipientUserId: string;
   /**
-     * @minLength 1
-     * @maxLength 120
-     */
+   * @minLength 1
+   * @maxLength 120
+   */
   recipeId: string;
 }
 
@@ -617,28 +749,28 @@ export interface FriendsFeed {
   recipeShares: RecipeShare[];
 }
 
-export type FriendChallengeInputType = typeof FriendChallengeInputType[keyof typeof FriendChallengeInputType];
-
+export type FriendChallengeInputType =
+  (typeof FriendChallengeInputType)[keyof typeof FriendChallengeInputType];
 
 export const FriendChallengeInputType = {
-  'no-waste-week': 'no-waste-week',
-  'pantry-clean-out': 'pantry-clean-out',
+  "no-waste-week": "no-waste-week",
+  "pantry-clean-out": "pantry-clean-out",
 } as const;
 
 export interface FriendChallengeInput {
   type: FriendChallengeInputType;
   /**
-     * @minItems 1
-     * @maxItems 20
-     */
+   * @minItems 1
+   * @maxItems 20
+   */
   participantUserIds: string[];
 }
 
 export interface FriendChallengeProgressInput {
   /**
-     * @minimum 1
-     * @maximum 10
-     */
+   * @minimum 1
+   * @maximum 10
+   */
   increment: number;
 }
 
@@ -652,12 +784,12 @@ export interface FriendChallengeParticipant {
   joinedAt: string;
 }
 
-export type FriendChallengeType = typeof FriendChallengeType[keyof typeof FriendChallengeType];
-
+export type FriendChallengeType =
+  (typeof FriendChallengeType)[keyof typeof FriendChallengeType];
 
 export const FriendChallengeType = {
-  'no-waste-week': 'no-waste-week',
-  'pantry-clean-out': 'pantry-clean-out',
+  "no-waste-week": "no-waste-week",
+  "pantry-clean-out": "pantry-clean-out",
 } as const;
 
 export interface FriendChallenge {
@@ -685,4 +817,3 @@ export type SearchFriendByUsernameParams = {
    */
   username: string;
 };
-

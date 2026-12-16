@@ -3,34 +3,48 @@ import { randomUUID } from "node:crypto";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 /**
- * Private Supabase Storage bucket for friends-only meal photos. Nothing in it
- * is public: the browser uploads through a one-time signed upload URL, and
- * photos are served through /api/friends/posts/:postId/photo, which checks
- * friendship and then redirects to a short-lived signed URL.
+ * Supabase Storage buckets (created by the migrations in supabase/migrations):
+ *
+ * - meal-photos (private): friends-only meal post photos. The browser uploads
+ *   through a one-time signed upload URL; /api/friends/posts/:postId/photo
+ *   checks friendship, then redirects to a short-lived signed URL.
+ * - receipt-photos (private): receipt copies a household chose to keep, read
+ *   back only by members of that household through
+ *   /api/receipts/uploads/:uploadId/photo.
+ * - recipe-photos (public): imported recipe photos and people's own meal
+ *   photos, stored under unguessable names and served through
+ *   /api/storage/public-objects/*.
  */
 export const MEAL_PHOTO_BUCKET =
     process.env.SUPABASE_MEAL_PHOTO_BUCKET ?? "meal-photos";
+export const RECEIPT_PHOTO_BUCKET =
+    process.env.SUPABASE_RECEIPT_PHOTO_BUCKET ?? "receipt-photos";
+export const PUBLIC_PHOTO_BUCKET =
+    process.env.SUPABASE_PUBLIC_PHOTO_BUCKET ?? "recipe-photos";
 
-function bucket() {
-    return createSupabaseAdminClient().storage.from(MEAL_PHOTO_BUCKET);
+function bucket(name: string) {
+    return createSupabaseAdminClient().storage.from(name);
 }
 
-export async function createMealPhotoUpload(
-    userId: string,
+async function createSignedUpload(
+    bucketName: string,
+    objectPath: string,
 ): Promise<{ uploadURL: string; objectPath: string }> {
-    const objectPath = `${userId}/${randomUUID()}`;
-    const { data, error } = await bucket().createSignedUploadUrl(objectPath);
+    const { data, error } = await bucket(bucketName).createSignedUploadUrl(
+        objectPath,
+    );
     if (error || !data) {
         throw error ?? new Error("Could not create a signed upload URL.");
     }
     return { uploadURL: data.signedUrl, objectPath };
 }
 
-/** Size and type of an uploaded photo, or null if it isn't there yet. */
-export async function getMealPhotoInfo(
+/** Size and type of an uploaded file, or null if it isn't there yet. */
+async function getObjectInfo(
+    bucketName: string,
     objectPath: string,
 ): Promise<{ contentType?: string; size?: number } | null> {
-    const { data, error } = await bucket().info(objectPath);
+    const { data, error } = await bucket(bucketName).info(objectPath);
     if (error || !data) return null;
     return {
         contentType: data.contentType ?? undefined,
@@ -38,19 +52,74 @@ export async function getMealPhotoInfo(
     };
 }
 
-export async function deleteMealPhoto(objectPath: string): Promise<void> {
-    const { error } = await bucket().remove([objectPath]);
-    if (error) throw error;
-}
-
-export async function signedMealPhotoUrl(
+async function signedReadUrl(
+    bucketName: string,
     objectPath: string,
-    expiresInSeconds = 60,
+    expiresInSeconds: number,
 ): Promise<string | null> {
-    const { data, error } = await bucket().createSignedUrl(
+    const { data, error } = await bucket(bucketName).createSignedUrl(
         objectPath,
         expiresInSeconds,
     );
     if (error || !data) return null;
     return data.signedUrl;
+}
+
+// Friends' meal post photos
+
+export function createMealPhotoUpload(userId: string) {
+    return createSignedUpload(MEAL_PHOTO_BUCKET, `${userId}/${randomUUID()}`);
+}
+
+export function getMealPhotoInfo(objectPath: string) {
+    return getObjectInfo(MEAL_PHOTO_BUCKET, objectPath);
+}
+
+export async function deleteMealPhoto(objectPath: string): Promise<void> {
+    const { error } = await bucket(MEAL_PHOTO_BUCKET).remove([objectPath]);
+    if (error) throw error;
+}
+
+export function signedMealPhotoUrl(objectPath: string, expiresInSeconds = 60) {
+    return signedReadUrl(MEAL_PHOTO_BUCKET, objectPath, expiresInSeconds);
+}
+
+// Kept receipt copies
+
+export function createReceiptPhotoUpload(householdId: string) {
+    return createSignedUpload(
+        RECEIPT_PHOTO_BUCKET,
+        `${householdId}/${randomUUID()}`,
+    );
+}
+
+export function getReceiptPhotoInfo(objectPath: string) {
+    return getObjectInfo(RECEIPT_PHOTO_BUCKET, objectPath);
+}
+
+export function signedReceiptPhotoUrl(
+    objectPath: string,
+    expiresInSeconds = 60,
+) {
+    return signedReadUrl(RECEIPT_PHOTO_BUCKET, objectPath, expiresInSeconds);
+}
+
+// Public recipe and meal photos
+
+/** Stores photo bytes in the public bucket at objectPath. */
+export async function savePublicPhoto(
+    objectPath: string,
+    body: Buffer,
+    contentType: string,
+): Promise<void> {
+    const { error } = await bucket(PUBLIC_PHOTO_BUCKET).upload(
+        objectPath,
+        body,
+        { contentType, cacheControl: "86400", upsert: false },
+    );
+    if (error) throw error;
+}
+
+export function publicPhotoUrl(objectPath: string): string {
+    return bucket(PUBLIC_PHOTO_BUCKET).getPublicUrl(objectPath).data.publicUrl;
 }

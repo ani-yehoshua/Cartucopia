@@ -6,11 +6,11 @@
  * OpenAPI spec version: 0.1.0
  */
 
-export type RecipePhotoInputMimeType = typeof RecipePhotoInputMimeType[keyof typeof RecipePhotoInputMimeType];
-
+export type RecipePhotoInputMimeType =
+  (typeof RecipePhotoInputMimeType)[keyof typeof RecipePhotoInputMimeType];
 
 export const RecipePhotoInputMimeType = {
-  'image/jpeg': 'image/jpeg',
-  'image/png': 'image/png',
-  'image/webp': 'image/webp',
+  "image/jpeg": "image/jpeg",
+  "image/png": "image/png",
+  "image/webp": "image/webp",
 } as const;

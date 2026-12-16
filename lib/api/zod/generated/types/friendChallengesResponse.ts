@@ -5,7 +5,7 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
-import type { FriendChallenge } from './friendChallenge';
+import type { FriendChallenge } from "./friendChallenge.ts";
 
 export interface FriendChallengesResponse {
   challenges: FriendChallenge[];

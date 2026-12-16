@@ -8,8 +8,8 @@
 
 export interface MealPostCommentInput {
   /**
-     * @minLength 1
-     * @maxLength 500
-     */
+   * @minLength 1
+   * @maxLength 500
+   */
   text: string;
 }

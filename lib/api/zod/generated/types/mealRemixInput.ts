@@ -5,7 +5,7 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
-import type { MealRemixInputPlannedMealCategory } from './mealRemixInputPlannedMealCategory';
+import type { MealRemixInputPlannedMealCategory } from "./mealRemixInputPlannedMealCategory.ts";
 
 export interface MealRemixInput {
   /** @minLength 1 */

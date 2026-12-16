@@ -11,8 +11,8 @@ export interface MealPostInput {
   caption: string;
   mediaUploadId: string;
   /**
-     * @maxLength 120
-     * @nullable
-     */
+   * @maxLength 120
+   * @nullable
+   */
   recipeId: string | null;
 }

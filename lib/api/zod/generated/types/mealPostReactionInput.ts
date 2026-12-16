@@ -5,7 +5,7 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
-import type { MealPostReactionInputEmoji } from './mealPostReactionInputEmoji';
+import type { MealPostReactionInputEmoji } from "./mealPostReactionInputEmoji.ts";
 
 export interface MealPostReactionInput {
   emoji: MealPostReactionInputEmoji;

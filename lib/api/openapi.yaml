@@ -155,12 +155,80 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+  /meals/photo:
+    post:
+      operationId: uploadMealPhoto
+      tags: [recipes]
+      summary: Save a photo for a household meal
+      description: Stores a small JPEG, PNG or WebP photo in App Storage and returns the path to show on the meal card.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MealPhotoInput"
+      responses:
+        "201":
+          description: The saved photo
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MealPhoto"
+        "400":
+          description: Not a supported photo
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: Sign-in required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /meals/import-link:
+    post:
+      operationId: importRecipeLink
+      tags: [recipes]
+      summary: Read a recipe from a public recipe page or social video link
+      description: Reads schema.org Recipe data when present, otherwise the post caption or description. Never signs in to social platforms or downloads videos. Always returns the link so the person can finish the recipe by hand.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RecipeLinkInput"
+      responses:
+        "200":
+          description: What could be read from the link, for user review
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RecipeLinkImport"
+        "400":
+          description: The link is not a public web address
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: Sign-in required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "429":
+          description: Too many recent link imports
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
   /receipts/scan:
     post:
       operationId: scanReceiptPhoto
       tags: [pantry]
-      summary: Read store, date, and total from a receipt photo
-      description: Extracts receipt details for user review; uploaded photo bytes are not retained.
+      summary: Read store, date, line items, and totals from a receipt photo
+      description: Extracts receipt details for user review; uploaded photo bytes are not retained by this endpoint.
       requestBody:
         required: true
         content:
@@ -686,6 +754,68 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/FriendConnection"
+  /receipts/uploads:
+    post:
+      tags: [pantry]
+      operationId: requestReceiptPhotoUpload
+      summary: Request a private upload URL for a receipt copy the household chose to keep
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MealPhotoUploadInput"
+      responses:
+        "201":
+          description: Private upload URL and receipt upload ID
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MealPhotoUpload"
+        "400":
+          description: Invalid upload request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: Not signed in
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: Not in a household
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /receipts/uploads/{uploadId}/photo:
+    get:
+      tags: [pantry]
+      operationId: getReceiptPhoto
+      summary: Stream a kept receipt copy to members of the household that saved it
+      parameters:
+        - name: uploadId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Private receipt photo
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+        "404":
+          description: Receipt photo not available
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
   /friends/media/uploads:
     post:
       tags: [friends]
@@ -1114,12 +1244,38 @@ components:
         total:
           type: ["number", "null"]
           minimum: 0
+        subtotal:
+          type: ["number", "null"]
+          minimum: 0
+        items:
+          type: array
+          maxItems: 80
+          items:
+            $ref: "#/components/schemas/ReceiptLineItem"
         missingFields:
           type: array
           items:
             type: string
             enum: [store, purchaseDate, total]
-      required: [store, purchaseDate, total, missingFields]
+      required: [store, purchaseDate, total, subtotal, items, missingFields]
+    ReceiptLineItem:
+      type: object
+      description: One purchased line read from a receipt.
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        quantity:
+          type: number
+          minimum: 0
+        unitPrice:
+          type: ["number", "null"]
+          minimum: 0
+        lineTotal:
+          type: number
+          minimum: 0
+      required: [name, quantity, unitPrice, lineTotal]
     RecipePhotoExtraction:
       type: object
       description: Extracted fields that the user must review before saving. Missing fields are returned as empty values and listed in missingFields.
@@ -1158,6 +1314,89 @@ components:
             type: string
             enum: [ingredients, instructions, prepMinutes]
       required: [title, category, description, ingredients, instructions, missingFields]
+    MealPhotoInput:
+      type: object
+      properties:
+        imageData:
+          type: string
+          minLength: 100
+          maxLength: 4500000
+          description: Base64 image bytes without a data URL prefix
+        mimeType:
+          type: string
+          enum: [image/jpeg, image/png, image/webp]
+      required: [imageData, mimeType]
+    MealPhoto:
+      type: object
+      properties:
+        imageUrl:
+          type: string
+      required: [imageUrl]
+    RecipeLinkInput:
+      type: object
+      properties:
+        url:
+          type: string
+          minLength: 4
+          maxLength: 2048
+      required: [url]
+    RecipeLinkImport:
+      type: object
+      description: Recipe fields read from a link. status is complete when ingredients and steps were found, partial when only some details were found, and unreadable when nothing useful could be read (message explains why).
+      properties:
+        status:
+          type: string
+          enum: [complete, partial, unreadable]
+        message:
+          type: string
+        sourceUrl:
+          type: string
+        platform:
+          type: string
+          enum: [tiktok, instagram, youtube, web]
+        siteName:
+          type: string
+        title:
+          type: string
+          maxLength: 120
+        category:
+          type: string
+          enum: [breakfast, entree, soup, side, snack]
+        description:
+          type: string
+          maxLength: 500
+        ingredients:
+          type: array
+          maxItems: 80
+          items:
+            type: string
+        instructions:
+          type: array
+          maxItems: 80
+          items:
+            type: string
+        prepMinutes:
+          type: integer
+          minimum: 1
+          maximum: 600
+        imageUrl:
+          type: string
+          description: A copy of the recipe photo kept in App Storage.
+        imageSourceUrl:
+          type: string
+          description: The original photo address, shown only as a link.
+        creatorName:
+          type: string
+        creatorHandle:
+          type: string
+        creatorUrl:
+          type: string
+        missingFields:
+          type: array
+          items:
+            type: string
+            enum: [ingredients, instructions, prepMinutes]
+      required: [status, sourceUrl, platform, title, category, description, ingredients, instructions, missingFields]
     AuthUser:
       type: object
       properties:

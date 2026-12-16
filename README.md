@@ -22,7 +22,7 @@ Cartucopia is a playful, household-first kitchen app for planning meals, shoppin
 ### 1. Supabase
 
 1. Create a Supabase project.
-2. Run the two files in `supabase/migrations/` in order (SQL editor, or `supabase db push` with the Supabase CLI). They create the tables, turn on RLS, and create the private `meal-photos` bucket.
+2. Run the `.sql` files in `supabase/migrations/` in filename order (SQL editor, or `supabase db push` with the Supabase CLI). They create the tables, turn on RLS, and create the storage buckets: `meal-photos` and `receipt-photos` (private) and `recipe-photos` (public).
 3. **Authentication → Email:** keep email sign-in on. To get a typeable code, edit the **Magic Link** email template to include `{{ .Token }}` (the link in the default template also works: it lands on `/auth/callback`).
 4. **Authentication → URL Configuration:** set the Site URL to your production domain and add `http://localhost:3000/**` and your Vercel preview domain to the redirect URLs.
 

@@ -18,13 +18,20 @@ export const metadata: Metadata = {
     title: 'Cartucopia',
     description: 'A shared kitchen for better meal plans and less grocery waste.',
   },
-  icons: { icon: { url: '/favicon.svg', type: 'image/svg+xml' } },
+  icons: {
+    icon: { url: '/cartucopia-icon.svg', type: 'image/svg+xml' },
+    apple: '/cartucopia-icon.svg',
+  },
+  manifest: '/manifest.webmanifest',
+  appleWebApp: { capable: true, title: 'Cartucopia', statusBarStyle: 'default' },
+  other: { 'apple-mobile-web-app-capable': 'yes' },
 };
 
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
   maximumScale: 1,
+  themeColor: '#FFF8EE',
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

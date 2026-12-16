@@ -5,7 +5,7 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
-import type { RecipeSnapshot } from './recipeSnapshot';
+import type { RecipeSnapshot } from "./recipeSnapshot.ts";
 
 export interface SavedSharedRecipe {
   shareId: string;

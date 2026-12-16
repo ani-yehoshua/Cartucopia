@@ -24,6 +24,8 @@ export default defineConfig({
     },
     output: {
       workspace: apiClientReactSrc,
+      // index.ts is hand-written (it also exports custom-fetch helpers).
+      indexFiles: false,
       target: "generated",
       client: "react-query",
       mode: "split",

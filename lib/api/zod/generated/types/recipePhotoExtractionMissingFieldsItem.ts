@@ -6,11 +6,11 @@
  * OpenAPI spec version: 0.1.0
  */
 
-export type RecipePhotoExtractionMissingFieldsItem = typeof RecipePhotoExtractionMissingFieldsItem[keyof typeof RecipePhotoExtractionMissingFieldsItem];
-
+export type RecipePhotoExtractionMissingFieldsItem =
+  (typeof RecipePhotoExtractionMissingFieldsItem)[keyof typeof RecipePhotoExtractionMissingFieldsItem];
 
 export const RecipePhotoExtractionMissingFieldsItem = {
-  ingredients: 'ingredients',
-  instructions: 'instructions',
-  prepMinutes: 'prepMinutes',
+  ingredients: "ingredients",
+  instructions: "instructions",
+  prepMinutes: "prepMinutes",
 } as const;

@@ -5,8 +5,8 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
-import type { MealPostComment } from './mealPostComment';
-import type { MealPostReactionSummaryItem } from './mealPostReactionSummaryItem';
+import type { MealPostComment } from "./mealPostComment.ts";
+import type { MealPostReactionSummaryItem } from "./mealPostReactionSummaryItem.ts";
 
 export interface MealPost {
   id: string;

@@ -6,10 +6,10 @@
  * OpenAPI spec version: 0.1.0
  */
 
-export type HouseholdSummaryRole = typeof HouseholdSummaryRole[keyof typeof HouseholdSummaryRole];
-
+export type HouseholdSummaryRole =
+  (typeof HouseholdSummaryRole)[keyof typeof HouseholdSummaryRole];
 
 export const HouseholdSummaryRole = {
-  owner: 'owner',
-  member: 'member',
+  owner: "owner",
+  member: "member",
 } as const;

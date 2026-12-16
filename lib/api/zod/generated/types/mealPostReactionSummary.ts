@@ -5,7 +5,7 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
-import type { MealPostReactionSummaryItem } from './mealPostReactionSummaryItem';
+import type { MealPostReactionSummaryItem } from "./mealPostReactionSummaryItem.ts";
 
 export interface MealPostReactionSummary {
   reactions: MealPostReactionSummaryItem[];

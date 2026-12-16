@@ -5,8 +5,8 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
-import type { MealPost } from './mealPost';
-import type { RecipeShare } from './recipeShare';
+import type { MealPost } from "./mealPost.ts";
+import type { RecipeShare } from "./recipeShare.ts";
 
 export interface FriendsFeed {
   posts: MealPost[];

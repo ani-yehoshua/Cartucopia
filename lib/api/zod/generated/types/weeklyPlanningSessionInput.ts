@@ -5,7 +5,7 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
-import type { WeeklyPlanningCandidate } from './weeklyPlanningCandidate';
+import type { WeeklyPlanningCandidate } from "./weeklyPlanningCandidate.ts";
 
 export interface WeeklyPlanningSessionInput {
   weekStart: string;

@@ -72,6 +72,8 @@ export interface HouseholdAccessScreenProps {
   onImportLocalData: () => void;
   onUseSharedCopy: () => void;
   onRetry: () => void;
+  /** Open the email-code form straight away (the intro's Sign in button). */
+  startWithEmailSignIn?: boolean;
   errorMessage?: string | null;
   notice?: HouseholdAccessNotice;
 }
@@ -367,6 +369,7 @@ export function HouseholdAccessScreen({
   onImportLocalData,
   onUseSharedCopy,
   onRetry,
+  startWithEmailSignIn = false,
   errorMessage,
   notice = null,
 }: HouseholdAccessScreenProps) {
@@ -374,7 +377,7 @@ export function HouseholdAccessScreen({
   const inviteId = useId();
   const busy = pendingAction !== null;
   const joined = Boolean(household);
-  const [emailSignIn, setEmailSignIn] = useState(false);
+  const [emailSignIn, setEmailSignIn] = useState(startWithEmailSignIn);
 
   const copy = {
     welcome: {

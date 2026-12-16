@@ -17,6 +17,10 @@ import {
   ChefHat, CircleAlert, Clock3, Heart, LoaderCircle, RefreshCw, ShoppingBag,
   Sparkles, ThumbsDown, ThumbsUp, UsersRound,
 } from 'lucide-react';
+import { fridgeFirstFit, orderFridgeFirst } from '@/lib/fridge-first';
+import type { MealSource } from '@/lib/meal-types';
+import { RecipeSourceCredit } from '@/components/recipe-link-import';
+import type { FridgeFirstPantryItem } from '@/lib/fridge-first';
 
 export type WeeklyMatchMeal = {
   id: string;
@@ -26,6 +30,7 @@ export type WeeklyMatchMeal = {
   ingredients: string[];
   prepMinutes: number;
   instructions?: string[];
+  source?: MealSource;
 };
 
 export type WeeklyMatchGrocery = {
@@ -44,9 +49,13 @@ export type WeeklyMatchPageProps = {
   groceries: WeeklyMatchGrocery[];
   pantryNames: string[];
   usualStore: string;
+  /** Pantry food used to put fridge-first dinners at the front of the deck. */
+  pantry?: FridgeFirstPantryItem[];
+  /** Called once per newly matched card this device notices. */
+  onMatch?: (match: { kind: MatchKind; weekStart: string; candidate: WeeklyPlanningCandidate }) => void;
 };
 
-type MatchKind = 'dinners' | 'groceries';
+export type MatchKind = 'dinners' | 'groceries';
 
 const asCandidate = (meal: WeeklyMatchMeal): WeeklyPlanningCandidate => ({
   id: meal.id,
@@ -117,11 +126,13 @@ function makeStyles() {
   .wmp .wmp-budget-fill{background:linear-gradient(90deg,#E5C48A,#F08C5B)}
   .wmp .wmp-alert{background:#FBE7DC;border-color:#D87163;color:#1E2F4F}
   .wmp .wmp-button:focus-visible,.wmp select:focus-visible{outline-color:#3E6778}
+  .wmp .wmp-fit{display:flex;flex-wrap:wrap;gap:7px;margin-top:12px}.wmp .wmp-fit-tag{display:inline-flex;align-items:center;gap:5px;border-radius:999px;padding:7px 11px;font-size:11px;font-weight:800}.wmp .wmp-fit-tag.uses{background:#3E6778;color:#FFF8EE}.wmp .wmp-fit-tag.saves{background:#F08C5B;color:#1E2F4F}
+  @media(max-width:760px){.wmp .wmp-card{min-height:min(58dvh,460px);display:flex;flex-direction:column;justify-content:flex-end}.wmp .wmp-card>.wmp-card-label:first-child{margin-bottom:auto;align-self:flex-start}}
   .wmp .wmp-card-label[style]{background:#E5C48A!important;color:#1E2F4F!important}
   `;
 }
 
-export function WeeklyMatchPage({ weekStart, meals, groceries, pantryNames, usualStore }: WeeklyMatchPageProps) {
+export function WeeklyMatchPage({ weekStart, meals, groceries, pantryNames, usualStore, pantry = [], onMatch }: WeeklyMatchPageProps) {
   const queryClient = useQueryClient();
   const queryKey = getGetWeeklyPlanningQueryKey({ weekStart });
   const planning = useGetWeeklyPlanning({ weekStart }, {
@@ -142,7 +153,10 @@ export function WeeklyMatchPage({ weekStart, meals, groceries, pantryNames, usua
   const sessions = planning.data?.sessions ?? [];
   const session = sessions.find((item) => item.kind === kind);
   const baseCandidates = useMemo<WeeklyPlanningCandidate[]>(() => kind === 'dinners'
-    ? [...meals.map(asCandidate), ...suggestions]
+    ? [...orderFridgeFirst(meals, pantry).map((meal) => ({
+      ...asCandidate(meal),
+      description: meal.isSomethingNew ? `Something new · ${meal.description}` : meal.description,
+    })), ...suggestions]
     : groceries.filter((item) => !item.checked).map((item) => ({
       id: item.id,
       name: item.name,
@@ -153,7 +167,7 @@ export function WeeklyMatchPage({ weekStart, meals, groceries, pantryNames, usua
       priceEstimate: item.priceEstimate,
       store: item.store || usualStore,
       source: 'grocery-list',
-    })), [kind, meals, groceries, suggestions, usualStore]);
+    })), [kind, meals, groceries, suggestions, usualStore, pantry]);
   const activeItems = session?.items ?? [];
   const currentItem = activeItems.find((item) => item.myVote === null && !item.matched);
   const matchedItems = activeItems.filter((item) => item.matched);
@@ -166,6 +180,7 @@ export function WeeklyMatchPage({ weekStart, meals, groceries, pantryNames, usua
     !item.matched && item.myVote !== null && item.noCount > 0,
   );
   const allVoted = activeItems.length > 0 && !currentItem;
+  const currentFit = kind === 'dinners' && currentItem ? fridgeFirstFit(currentItem.candidate, pantry) : null;
   const matchedSpend = matchedItems.reduce((total, item) => total + item.candidate.priceEstimate, 0);
   const memberPending = Boolean(session && session.memberCount < 2);
   const weekEnd = dateInWeek(weekStart, 6);
@@ -184,7 +199,16 @@ export function WeeklyMatchPage({ weekStart, meals, groceries, pantryNames, usua
         const [freshKind, candidateId] = fresh.split(':');
         const item = planning.data.sessions.find((entry) => entry.kind === freshKind)?.items
           .find((entry) => entry.candidate.id === candidateId);
-        setCelebration(item?.candidate.name ?? 'Your household pick');
+        if (onMatch && item) {
+          for (const id of [...matches].filter((key) => !previousMatches.current?.has(key))) {
+            const [matchKind, matchId] = id.split(':');
+            const matched = planning.data.sessions.find((entry) => entry.kind === matchKind)?.items
+              .find((entry) => entry.candidate.id === matchId);
+            if (matched) onMatch({ kind: matchKind as MatchKind, weekStart, candidate: matched.candidate });
+          }
+        } else {
+          setCelebration(item?.candidate.name ?? 'Your household pick');
+        }
       }
     }
     previousMatches.current = matches;
@@ -203,6 +227,7 @@ export function WeeklyMatchPage({ weekStart, meals, groceries, pantryNames, usua
   };
   const vote = (value: boolean) => {
     if (!session || !currentItem || castVote.isPending) return;
+    if ('vibrate' in navigator && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) navigator.vibrate(value ? 12 : 6);
     castVote.mutate({ data: { sessionId: session.id, itemId: currentItem.candidate.id, vote: value } }, {
       onSuccess: invalidate,
       onSettled: () => setSwipe({ x: 0, active: false }),
@@ -316,9 +341,14 @@ export function WeeklyMatchPage({ weekStart, meals, groceries, pantryNames, usua
             aria-label={`Vote on ${currentItem.candidate.name}`}
             data-testid={`card-candidate-${currentItem.candidate.id}`}
           >
-            <div className="wmp-card-label"><Sparkles size={12}/>{currentItem.candidate.source === 'pantry-suggestion' ? 'Pantry idea' : currentItem.candidate.source === 'imported' ? 'Photo recipe' : kind === 'dinners' ? 'From your recipe box' : currentItem.candidate.category}</div>
+            <div className="wmp-card-label"><Sparkles size={12}/>{currentItem.candidate.description.startsWith('Something new') ? 'Something new' : currentItem.candidate.source === 'pantry-suggestion' ? 'Pantry idea' : currentItem.candidate.source === 'imported' ? 'Photo recipe' : kind === 'dinners' ? 'From your recipe box' : currentItem.candidate.category}</div>
             <h3 className="wmp-card-name" data-testid={`text-candidate-name-${currentItem.candidate.id}`}>{currentItem.candidate.name}</h3>
-            <p className="wmp-description">{currentItem.candidate.description || (kind === 'groceries' ? 'A useful pick for this week’s shop.' : 'A saved favorite for the dinner table.')}</p>
+            {currentFit && currentFit.usedPantryNames.length > 0 && <div className="wmp-fit" data-testid={`tags-fridge-fit-${currentItem.candidate.id}`}>
+              <span className="wmp-fit-tag uses" title={currentFit.usedPantryNames.join(', ')}><Check size={12} aria-hidden="true"/>Uses {currentFit.usedPantryNames.length} {currentFit.usedPantryNames.length === 1 ? 'thing' : 'things'} you already have</span>
+              {currentFit.savesAbout >= 0.5 && <span className="wmp-fit-tag saves">Saves about ${Math.round(currentFit.savesAbout)}</span>}
+            </div>}
+            {kind === 'dinners' && (() => { const source = meals.find((meal) => meal.id === currentItem.candidate.id)?.source; return source ? <RecipeSourceCredit source={source} className="wmp-source" testId={`text-candidate-source-${currentItem.candidate.id}`}/> : null; })()}
+            <p className="wmp-description">{currentItem.candidate.description.replace(/^Something new · /, '') || (kind === 'groceries' ? 'A useful pick for this week’s shop.' : 'A saved favorite for the dinner table.')}</p>
             <div className="wmp-meta">
               {kind === 'dinners' ? <span className="wmp-chip"><Clock3 size={12}/>{currentItem.candidate.prepMinutes} min</span> : <>
                 <span className="wmp-chip">{currentItem.candidate.store || usualStore}</span>

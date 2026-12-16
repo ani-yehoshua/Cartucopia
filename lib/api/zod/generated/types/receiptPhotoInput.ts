@@ -5,17 +5,17 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
-import type { ReceiptPhotoInputMimeType } from './receiptPhotoInputMimeType';
+import type { ReceiptPhotoInputMimeType } from "./receiptPhotoInputMimeType.ts";
 
 /**
  * Receipt photo used for extraction only; the image bytes are not retained.
  */
 export interface ReceiptPhotoInput {
   /**
-     * Base64-encoded image data without a data URL prefix
-     * @minLength 1
-     * @maxLength 4500000
-     */
+   * Base64-encoded image data without a data URL prefix
+   * @minLength 1
+   * @maxLength 4500000
+   */
   imageData: string;
   mimeType: ReceiptPhotoInputMimeType;
 }

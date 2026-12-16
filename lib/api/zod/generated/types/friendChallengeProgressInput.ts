@@ -8,8 +8,8 @@
 
 export interface FriendChallengeProgressInput {
   /**
-     * @minimum 1
-     * @maximum 10
-     */
+   * @minimum 1
+   * @maximum 10
+   */
   increment: number;
 }

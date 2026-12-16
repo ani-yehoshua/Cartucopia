@@ -5,53 +5,51 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
-import * as zod from 'zod';
-
+import * as zod from "zod";
 
 /**
  * Returns server health status
  * @summary Health check
  */
 export const HealthCheckResponse = zod.object({
-  "status": zod.string()
-})
-
+  status: zod.string(),
+});
 
 /**
  * @summary Identify groceries in a photo
  */
 export const ScanPantryPhotoBody = zod.object({
-  "imageData": zod.string().describe('Base64-encoded image data without a data URL prefix'),
-  "mimeType": zod.enum(['image/jpeg', 'image/png', 'image/webp'])
-})
+  imageData: zod
+    .string()
+    .describe("Base64-encoded image data without a data URL prefix"),
+  mimeType: zod.enum(["image/jpeg", "image/png", "image/webp"]),
+});
 
 export const ScanPantryPhotoResponseItem = zod.object({
-  "name": zod.string(),
-  "emoji": zod.string(),
-  "category": zod.string(),
-  "quantity": zod.string(),
-  "confidence": zod.number()
-})
-export const ScanPantryPhotoResponse = zod.array(ScanPantryPhotoResponseItem)
-
+  name: zod.string(),
+  emoji: zod.string(),
+  category: zod.string(),
+  quantity: zod.string(),
+  confidence: zod.number(),
+});
+export const ScanPantryPhotoResponse = zod.array(ScanPantryPhotoResponseItem);
 
 /**
  * @summary Suggest meals from available groceries
  */
 export const SuggestMealsBody = zod.object({
-  "pantryItems": zod.array(zod.string()),
-  "dietaryNotes": zod.string().optional()
-})
+  pantryItems: zod.array(zod.string()),
+  dietaryNotes: zod.string().optional(),
+});
 
 export const SuggestMealsResponseItem = zod.object({
-  "name": zod.string(),
-  "category": zod.enum(['breakfast', 'entree', 'soup', 'side', 'snack']),
-  "summary": zod.string(),
-  "ingredients": zod.array(zod.string()),
-  "prepMinutes": zod.int()
-})
-export const SuggestMealsResponse = zod.array(SuggestMealsResponseItem)
-
+  name: zod.string(),
+  category: zod.enum(["breakfast", "entree", "soup", "side", "snack"]),
+  summary: zod.string(),
+  ingredients: zod.array(zod.string()),
+  prepMinutes: zod.int(),
+});
+export const SuggestMealsResponse = zod.array(SuggestMealsResponseItem);
 
 /**
  * @summary Suggest a different meal using logged ingredients
@@ -60,26 +58,31 @@ export const remixPlannedMealBodyPlannedMealNameMin = 1;
 
 export const remixPlannedMealBodyPreviousSuggestionsMax = 8;
 
-
-
 export const RemixPlannedMealBody = zod.object({
-  "plannedMealName": zod.string().min(remixPlannedMealBodyPlannedMealNameMin),
-  "plannedMealCategory": zod.enum(['breakfast', 'entree', 'soup', 'side', 'snack']),
-  "plannedIngredients": zod.array(zod.string()),
-  "pantryItems": zod.array(zod.string()),
-  "previousSuggestions": zod.array(zod.string()).max(remixPlannedMealBodyPreviousSuggestionsMax)
-})
+  plannedMealName: zod.string().min(remixPlannedMealBodyPlannedMealNameMin),
+  plannedMealCategory: zod.enum([
+    "breakfast",
+    "entree",
+    "soup",
+    "side",
+    "snack",
+  ]),
+  plannedIngredients: zod.array(zod.string()),
+  pantryItems: zod.array(zod.string()),
+  previousSuggestions: zod
+    .array(zod.string())
+    .max(remixPlannedMealBodyPreviousSuggestionsMax),
+});
 
 export const RemixPlannedMealResponse = zod.object({
-  "name": zod.string(),
-  "category": zod.enum(['breakfast', 'entree', 'soup', 'side', 'snack']),
-  "summary": zod.string(),
-  "ingredients": zod.array(zod.string()),
-  "prepMinutes": zod.int(),
-  "dishFormat": zod.string(),
-  "whyDifferent": zod.string()
-})
-
+  name: zod.string(),
+  category: zod.enum(["breakfast", "entree", "soup", "side", "snack"]),
+  summary: zod.string(),
+  ingredients: zod.array(zod.string()),
+  prepMinutes: zod.int(),
+  dishFormat: zod.string(),
+  whyDifferent: zod.string(),
+});
 
 /**
  * Uses the image for extraction only; the uploaded bytes are not retained.
@@ -88,12 +91,14 @@ export const RemixPlannedMealResponse = zod.object({
 export const extractRecipePhotoBodyImageDataMin = 1;
 export const extractRecipePhotoBodyImageDataMax = 4500000;
 
-
-
 export const ExtractRecipePhotoBody = zod.object({
-  "imageData": zod.string().min(extractRecipePhotoBodyImageDataMin).max(extractRecipePhotoBodyImageDataMax).describe('Base64-encoded image data without a data URL prefix'),
-  "mimeType": zod.enum(['image/jpeg', 'image/png', 'image/webp'])
-})
+  imageData: zod
+    .string()
+    .min(extractRecipePhotoBodyImageDataMin)
+    .max(extractRecipePhotoBodyImageDataMax)
+    .describe("Base64-encoded image data without a data URL prefix"),
+  mimeType: zod.enum(["image/jpeg", "image/png", "image/webp"]),
+});
 
 export const extractRecipePhotoResponseTitleMin = 1;
 export const extractRecipePhotoResponseTitleMax = 120;
@@ -113,78 +118,234 @@ export const extractRecipePhotoResponseInstructionsMax = 80;
 export const extractRecipePhotoResponsePrepMinutesMin = 1;
 export const extractRecipePhotoResponsePrepMinutesMax = 600;
 
-
-
-export const ExtractRecipePhotoResponse = zod.object({
-  "title": zod.string().min(extractRecipePhotoResponseTitleMin).max(extractRecipePhotoResponseTitleMax),
-  "category": zod.enum(['breakfast', 'entree', 'soup', 'side', 'snack']),
-  "description": zod.string().max(extractRecipePhotoResponseDescriptionMax),
-  "ingredients": zod.array(zod.string().min(extractRecipePhotoResponseIngredientsItemMin).max(extractRecipePhotoResponseIngredientsItemMax)).max(extractRecipePhotoResponseIngredientsMax),
-  "instructions": zod.array(zod.string().min(extractRecipePhotoResponseInstructionsItemMin).max(extractRecipePhotoResponseInstructionsItemMax)).max(extractRecipePhotoResponseInstructionsMax),
-  "prepMinutes": zod.int().min(extractRecipePhotoResponsePrepMinutesMin).max(extractRecipePhotoResponsePrepMinutesMax).optional(),
-  "missingFields": zod.array(zod.enum(['ingredients', 'instructions', 'prepMinutes']))
-}).describe('Extracted fields that the user must review before saving. Missing fields are returned as empty values and listed in missingFields.')
-
+export const ExtractRecipePhotoResponse = zod
+  .object({
+    title: zod
+      .string()
+      .min(extractRecipePhotoResponseTitleMin)
+      .max(extractRecipePhotoResponseTitleMax),
+    category: zod.enum(["breakfast", "entree", "soup", "side", "snack"]),
+    description: zod.string().max(extractRecipePhotoResponseDescriptionMax),
+    ingredients: zod
+      .array(
+        zod
+          .string()
+          .min(extractRecipePhotoResponseIngredientsItemMin)
+          .max(extractRecipePhotoResponseIngredientsItemMax),
+      )
+      .max(extractRecipePhotoResponseIngredientsMax),
+    instructions: zod
+      .array(
+        zod
+          .string()
+          .min(extractRecipePhotoResponseInstructionsItemMin)
+          .max(extractRecipePhotoResponseInstructionsItemMax),
+      )
+      .max(extractRecipePhotoResponseInstructionsMax),
+    prepMinutes: zod
+      .int()
+      .min(extractRecipePhotoResponsePrepMinutesMin)
+      .max(extractRecipePhotoResponsePrepMinutesMax)
+      .optional(),
+    missingFields: zod.array(
+      zod.enum(["ingredients", "instructions", "prepMinutes"]),
+    ),
+  })
+  .describe(
+    "Extracted fields that the user must review before saving. Missing fields are returned as empty values and listed in missingFields.",
+  );
 
 /**
- * Extracts receipt details for user review; uploaded photo bytes are not retained.
- * @summary Read store, date, and total from a receipt photo
+ * Stores a small JPEG, PNG or WebP photo in App Storage and returns the path to show on the meal card.
+ * @summary Save a photo for a household meal
+ */
+export const uploadMealPhotoBodyImageDataMin = 100;
+export const uploadMealPhotoBodyImageDataMax = 4500000;
+
+export const UploadMealPhotoBody = zod.object({
+  imageData: zod
+    .string()
+    .min(uploadMealPhotoBodyImageDataMin)
+    .max(uploadMealPhotoBodyImageDataMax)
+    .describe("Base64 image bytes without a data URL prefix"),
+  mimeType: zod.enum(["image/jpeg", "image/png", "image/webp"]),
+});
+
+export const UploadMealPhotoResponse = zod.object({
+  imageUrl: zod.string(),
+});
+
+/**
+ * Reads schema.org Recipe data when present, otherwise the post caption or description. Never signs in to social platforms or downloads videos. Always returns the link so the person can finish the recipe by hand.
+ * @summary Read a recipe from a public recipe page or social video link
+ */
+export const importRecipeLinkBodyUrlMin = 4;
+export const importRecipeLinkBodyUrlMax = 2048;
+
+export const ImportRecipeLinkBody = zod.object({
+  url: zod
+    .string()
+    .min(importRecipeLinkBodyUrlMin)
+    .max(importRecipeLinkBodyUrlMax),
+});
+
+export const importRecipeLinkResponseTitleMax = 120;
+
+export const importRecipeLinkResponseDescriptionMax = 500;
+
+export const importRecipeLinkResponseIngredientsMax = 80;
+
+export const importRecipeLinkResponseInstructionsMax = 80;
+
+export const importRecipeLinkResponsePrepMinutesMin = 1;
+export const importRecipeLinkResponsePrepMinutesMax = 600;
+
+export const ImportRecipeLinkResponse = zod
+  .object({
+    status: zod.enum(["complete", "partial", "unreadable"]),
+    message: zod.string().optional(),
+    sourceUrl: zod.string(),
+    platform: zod.enum(["tiktok", "instagram", "youtube", "web"]),
+    siteName: zod.string().optional(),
+    title: zod.string().max(importRecipeLinkResponseTitleMax),
+    category: zod.enum(["breakfast", "entree", "soup", "side", "snack"]),
+    description: zod.string().max(importRecipeLinkResponseDescriptionMax),
+    ingredients: zod
+      .array(zod.string())
+      .max(importRecipeLinkResponseIngredientsMax),
+    instructions: zod
+      .array(zod.string())
+      .max(importRecipeLinkResponseInstructionsMax),
+    prepMinutes: zod
+      .int()
+      .min(importRecipeLinkResponsePrepMinutesMin)
+      .max(importRecipeLinkResponsePrepMinutesMax)
+      .optional(),
+    imageUrl: zod
+      .string()
+      .optional()
+      .describe("A copy of the recipe photo kept in App Storage."),
+    imageSourceUrl: zod
+      .string()
+      .optional()
+      .describe("The original photo address, shown only as a link."),
+    creatorName: zod.string().optional(),
+    creatorHandle: zod.string().optional(),
+    creatorUrl: zod.string().optional(),
+    missingFields: zod.array(
+      zod.enum(["ingredients", "instructions", "prepMinutes"]),
+    ),
+  })
+  .describe(
+    "Recipe fields read from a link. status is complete when ingredients and steps were found, partial when only some details were found, and unreadable when nothing useful could be read (message explains why).",
+  );
+
+/**
+ * Extracts receipt details for user review; uploaded photo bytes are not retained by this endpoint.
+ * @summary Read store, date, line items, and totals from a receipt photo
  */
 export const scanReceiptPhotoBodyImageDataMin = 1;
 export const scanReceiptPhotoBodyImageDataMax = 4500000;
 
-
-
-export const ScanReceiptPhotoBody = zod.object({
-  "imageData": zod.string().min(scanReceiptPhotoBodyImageDataMin).max(scanReceiptPhotoBodyImageDataMax).describe('Base64-encoded image data without a data URL prefix'),
-  "mimeType": zod.enum(['image/jpeg', 'image/png', 'image/webp'])
-}).describe('Receipt photo used for extraction only; the image bytes are not retained.')
+export const ScanReceiptPhotoBody = zod
+  .object({
+    imageData: zod
+      .string()
+      .min(scanReceiptPhotoBodyImageDataMin)
+      .max(scanReceiptPhotoBodyImageDataMax)
+      .describe("Base64-encoded image data without a data URL prefix"),
+    mimeType: zod.enum(["image/jpeg", "image/png", "image/webp"]),
+  })
+  .describe(
+    "Receipt photo used for extraction only; the image bytes are not retained.",
+  );
 
 export const scanReceiptPhotoResponseStoreMax = 100;
 
 export const scanReceiptPhotoResponseTotalMin = 0;
 
+export const scanReceiptPhotoResponseSubtotalMin = 0;
 
+export const scanReceiptPhotoResponseItemsItemNameMin = 1;
+export const scanReceiptPhotoResponseItemsItemNameMax = 120;
 
-export const ScanReceiptPhotoResponse = zod.object({
-  "store": zod.string().max(scanReceiptPhotoResponseStoreMax).nullable(),
-  "purchaseDate": zod.coerce.date().nullable(),
-  "total": zod.number().min(scanReceiptPhotoResponseTotalMin).nullable(),
-  "missingFields": zod.array(zod.enum(['store', 'purchaseDate', 'total']))
-}).describe('Receipt details for the user to review and correct before saving.')
+export const scanReceiptPhotoResponseItemsItemQuantityMin = 0;
 
+export const scanReceiptPhotoResponseItemsItemUnitPriceMin = 0;
+
+export const scanReceiptPhotoResponseItemsItemLineTotalMin = 0;
+
+export const scanReceiptPhotoResponseItemsMax = 80;
+
+export const ScanReceiptPhotoResponse = zod
+  .object({
+    store: zod.string().max(scanReceiptPhotoResponseStoreMax).nullable(),
+    purchaseDate: zod.coerce.date().nullable(),
+    total: zod.number().min(scanReceiptPhotoResponseTotalMin).nullable(),
+    subtotal: zod.number().min(scanReceiptPhotoResponseSubtotalMin).nullable(),
+    items: zod
+      .array(
+        zod
+          .object({
+            name: zod
+              .string()
+              .min(scanReceiptPhotoResponseItemsItemNameMin)
+              .max(scanReceiptPhotoResponseItemsItemNameMax),
+            quantity: zod
+              .number()
+              .min(scanReceiptPhotoResponseItemsItemQuantityMin),
+            unitPrice: zod
+              .number()
+              .min(scanReceiptPhotoResponseItemsItemUnitPriceMin)
+              .nullable(),
+            lineTotal: zod
+              .number()
+              .min(scanReceiptPhotoResponseItemsItemLineTotalMin),
+          })
+          .describe("One purchased line read from a receipt."),
+      )
+      .max(scanReceiptPhotoResponseItemsMax),
+    missingFields: zod.array(zod.enum(["store", "purchaseDate", "total"])),
+  })
+  .describe(
+    "Receipt details for the user to review and correct before saving.",
+  );
 
 /**
  * @summary Get the current authenticated user
  */
 export const GetCurrentAuthUserResponse = zod.object({
-  "user": zod.union([zod.object({
-  "id": zod.string(),
-  "email": zod.email().nullable(),
-  "firstName": zod.string().nullable(),
-  "lastName": zod.string().nullable(),
-  "profileImageUrl": zod.string().nullable()
-}),zod.null()])
-})
-
+  user: zod.union([
+    zod.object({
+      id: zod.string(),
+      email: zod.email().nullable(),
+      firstName: zod.string().nullable(),
+      lastName: zod.string().nullable(),
+      profileImageUrl: zod.string().nullable(),
+    }),
+    zod.null(),
+  ]),
+});
 
 /**
  * @summary Get the current member's household
  */
 export const getHouseholdResponseHouseholdOneMemberCountMin = 1;
 
-
-
 export const GetHouseholdResponse = zod.object({
-  "household": zod.union([zod.object({
-  "id": zod.uuid(),
-  "name": zod.string(),
-  "role": zod.enum(['owner', 'member']),
-  "memberCount": zod.int().min(getHouseholdResponseHouseholdOneMemberCountMin),
-  "createdAt": zod.coerce.date()
-}),zod.null()])
-})
-
+  household: zod.union([
+    zod.object({
+      id: zod.uuid(),
+      name: zod.string(),
+      role: zod.enum(["owner", "member"]),
+      memberCount: zod
+        .int()
+        .min(getHouseholdResponseHouseholdOneMemberCountMin),
+      createdAt: zod.coerce.date(),
+    }),
+    zod.null(),
+  ]),
+});
 
 /**
  * @summary Create a shared household
@@ -192,35 +353,37 @@ export const GetHouseholdResponse = zod.object({
 export const createHouseholdBodyNameMin = 1;
 export const createHouseholdBodyNameMax = 80;
 
-
-
 export const CreateHouseholdBody = zod.object({
-  "name": zod.string().min(createHouseholdBodyNameMin).max(createHouseholdBodyNameMax)
-})
+  name: zod
+    .string()
+    .min(createHouseholdBodyNameMin)
+    .max(createHouseholdBodyNameMax),
+});
 
 export const createHouseholdResponseHouseholdOneMemberCountMin = 1;
 
-
-
 export const CreateHouseholdResponse = zod.object({
-  "household": zod.union([zod.object({
-  "id": zod.uuid(),
-  "name": zod.string(),
-  "role": zod.enum(['owner', 'member']),
-  "memberCount": zod.int().min(createHouseholdResponseHouseholdOneMemberCountMin),
-  "createdAt": zod.coerce.date()
-}),zod.null()])
-})
-
+  household: zod.union([
+    zod.object({
+      id: zod.uuid(),
+      name: zod.string(),
+      role: zod.enum(["owner", "member"]),
+      memberCount: zod
+        .int()
+        .min(createHouseholdResponseHouseholdOneMemberCountMin),
+      createdAt: zod.coerce.date(),
+    }),
+    zod.null(),
+  ]),
+});
 
 /**
  * @summary Create a single-use household invite
  */
 export const CreateHouseholdInviteResponse = zod.object({
-  "inviteCode": zod.string(),
-  "expiresAt": zod.coerce.date()
-})
-
+  inviteCode: zod.string(),
+  expiresAt: zod.coerce.date(),
+});
 
 /**
  * @summary Join a household with an invite code
@@ -228,72 +391,67 @@ export const CreateHouseholdInviteResponse = zod.object({
 export const joinHouseholdBodyInviteCodeMin = 16;
 export const joinHouseholdBodyInviteCodeMax = 128;
 
-
-
 export const JoinHouseholdBody = zod.object({
-  "inviteCode": zod.string().min(joinHouseholdBodyInviteCodeMin).max(joinHouseholdBodyInviteCodeMax)
-})
+  inviteCode: zod
+    .string()
+    .min(joinHouseholdBodyInviteCodeMin)
+    .max(joinHouseholdBodyInviteCodeMax),
+});
 
 export const joinHouseholdResponseHouseholdOneMemberCountMin = 1;
 
-
-
 export const JoinHouseholdResponse = zod.object({
-  "household": zod.union([zod.object({
-  "id": zod.uuid(),
-  "name": zod.string(),
-  "role": zod.enum(['owner', 'member']),
-  "memberCount": zod.int().min(joinHouseholdResponseHouseholdOneMemberCountMin),
-  "createdAt": zod.coerce.date()
-}),zod.null()])
-})
-
+  household: zod.union([
+    zod.object({
+      id: zod.uuid(),
+      name: zod.string(),
+      role: zod.enum(["owner", "member"]),
+      memberCount: zod
+        .int()
+        .min(joinHouseholdResponseHouseholdOneMemberCountMin),
+      createdAt: zod.coerce.date(),
+    }),
+    zod.null(),
+  ]),
+});
 
 /**
  * @summary Get shared household data
  */
 export const getHouseholdStateResponseRevisionMin = 0;
 
-
-
 export const GetHouseholdStateResponse = zod.object({
-  "data": zod.union([zod.record(zod.string(), zod.unknown()),zod.null()]),
-  "initialized": zod.boolean(),
-  "revision": zod.int().min(getHouseholdStateResponseRevisionMin),
-  "updatedAt": zod.coerce.date()
-})
-
+  data: zod.union([zod.record(zod.string(), zod.unknown()), zod.null()]),
+  initialized: zod.boolean(),
+  revision: zod.int().min(getHouseholdStateResponseRevisionMin),
+  updatedAt: zod.coerce.date(),
+});
 
 /**
  * @summary Save shared household data
  */
 export const updateHouseholdStateBodyExpectedRevisionMin = 0;
 
-
-
 export const UpdateHouseholdStateBody = zod.object({
-  "data": zod.record(zod.string(), zod.unknown()),
-  "expectedRevision": zod.int().min(updateHouseholdStateBodyExpectedRevisionMin)
-})
+  data: zod.record(zod.string(), zod.unknown()),
+  expectedRevision: zod.int().min(updateHouseholdStateBodyExpectedRevisionMin),
+});
 
 export const updateHouseholdStateResponseRevisionMin = 0;
 
-
-
 export const UpdateHouseholdStateResponse = zod.object({
-  "data": zod.union([zod.record(zod.string(), zod.unknown()),zod.null()]),
-  "initialized": zod.boolean(),
-  "revision": zod.int().min(updateHouseholdStateResponseRevisionMin),
-  "updatedAt": zod.coerce.date()
-})
-
+  data: zod.union([zod.record(zod.string(), zod.unknown()), zod.null()]),
+  initialized: zod.boolean(),
+  revision: zod.int().min(updateHouseholdStateResponseRevisionMin),
+  updatedAt: zod.coerce.date(),
+});
 
 /**
  * @summary Get household votes and matches for a week
  */
 export const GetWeeklyPlanningQueryParams = zod.object({
-  "weekStart": zod.coerce.string()
-})
+  weekStart: zod.coerce.string(),
+});
 
 export const getWeeklyPlanningResponseSessionsItemMemberCountMin = 1;
 
@@ -323,43 +481,103 @@ export const getWeeklyPlanningResponseSessionsItemItemsItemYesCountMin = 0;
 
 export const getWeeklyPlanningResponseSessionsItemItemsItemNoCountMin = 0;
 
-
-
 export const GetWeeklyPlanningResponse = zod.object({
-  "sessions": zod.array(zod.object({
-  "id": zod.uuid(),
-  "kind": zod.enum(['dinners', 'groceries']),
-  "weekStart": zod.string(),
-  "memberCount": zod.int().min(getWeeklyPlanningResponseSessionsItemMemberCountMin),
-  "items": zod.array(zod.object({
-  "candidate": zod.object({
-  "id": zod.string().min(getWeeklyPlanningResponseSessionsItemItemsItemCandidateIdMin).max(getWeeklyPlanningResponseSessionsItemItemsItemCandidateIdMax),
-  "name": zod.string().min(getWeeklyPlanningResponseSessionsItemItemsItemCandidateNameMin).max(getWeeklyPlanningResponseSessionsItemItemsItemCandidateNameMax),
-  "category": zod.string().max(getWeeklyPlanningResponseSessionsItemItemsItemCandidateCategoryMax),
-  "description": zod.string().max(getWeeklyPlanningResponseSessionsItemItemsItemCandidateDescriptionMax),
-  "ingredients": zod.array(zod.string().max(getWeeklyPlanningResponseSessionsItemItemsItemCandidateIngredientsItemMax)).max(getWeeklyPlanningResponseSessionsItemItemsItemCandidateIngredientsMax),
-  "prepMinutes": zod.int().min(getWeeklyPlanningResponseSessionsItemItemsItemCandidatePrepMinutesMin).max(getWeeklyPlanningResponseSessionsItemItemsItemCandidatePrepMinutesMax),
-  "priceEstimate": zod.number().min(getWeeklyPlanningResponseSessionsItemItemsItemCandidatePriceEstimateMin).max(getWeeklyPlanningResponseSessionsItemItemsItemCandidatePriceEstimateMax),
-  "store": zod.string().max(getWeeklyPlanningResponseSessionsItemItemsItemCandidateStoreMax),
-  "source": zod.enum(['saved', 'imported', 'pantry-suggestion', 'grocery-list'])
-}),
-  "yesCount": zod.int().min(getWeeklyPlanningResponseSessionsItemItemsItemYesCountMin),
-  "noCount": zod.int().min(getWeeklyPlanningResponseSessionsItemItemsItemNoCountMin),
-  "myVote": zod.boolean().nullable(),
-  "matched": zod.boolean(),
-  "matchId": zod.string().nullable(),
-  "plannedDate": zod.string().nullable()
-}))
-}))
-})
-
+  sessions: zod.array(
+    zod.object({
+      id: zod.uuid(),
+      kind: zod.enum(["dinners", "groceries"]),
+      weekStart: zod.string(),
+      memberCount: zod
+        .int()
+        .min(getWeeklyPlanningResponseSessionsItemMemberCountMin),
+      items: zod.array(
+        zod.object({
+          candidate: zod.object({
+            id: zod
+              .string()
+              .min(getWeeklyPlanningResponseSessionsItemItemsItemCandidateIdMin)
+              .max(
+                getWeeklyPlanningResponseSessionsItemItemsItemCandidateIdMax,
+              ),
+            name: zod
+              .string()
+              .min(
+                getWeeklyPlanningResponseSessionsItemItemsItemCandidateNameMin,
+              )
+              .max(
+                getWeeklyPlanningResponseSessionsItemItemsItemCandidateNameMax,
+              ),
+            category: zod
+              .string()
+              .max(
+                getWeeklyPlanningResponseSessionsItemItemsItemCandidateCategoryMax,
+              ),
+            description: zod
+              .string()
+              .max(
+                getWeeklyPlanningResponseSessionsItemItemsItemCandidateDescriptionMax,
+              ),
+            ingredients: zod
+              .array(
+                zod
+                  .string()
+                  .max(
+                    getWeeklyPlanningResponseSessionsItemItemsItemCandidateIngredientsItemMax,
+                  ),
+              )
+              .max(
+                getWeeklyPlanningResponseSessionsItemItemsItemCandidateIngredientsMax,
+              ),
+            prepMinutes: zod
+              .int()
+              .min(
+                getWeeklyPlanningResponseSessionsItemItemsItemCandidatePrepMinutesMin,
+              )
+              .max(
+                getWeeklyPlanningResponseSessionsItemItemsItemCandidatePrepMinutesMax,
+              ),
+            priceEstimate: zod
+              .number()
+              .min(
+                getWeeklyPlanningResponseSessionsItemItemsItemCandidatePriceEstimateMin,
+              )
+              .max(
+                getWeeklyPlanningResponseSessionsItemItemsItemCandidatePriceEstimateMax,
+              ),
+            store: zod
+              .string()
+              .max(
+                getWeeklyPlanningResponseSessionsItemItemsItemCandidateStoreMax,
+              ),
+            source: zod.enum([
+              "saved",
+              "imported",
+              "pantry-suggestion",
+              "grocery-list",
+            ]),
+          }),
+          yesCount: zod
+            .int()
+            .min(getWeeklyPlanningResponseSessionsItemItemsItemYesCountMin),
+          noCount: zod
+            .int()
+            .min(getWeeklyPlanningResponseSessionsItemItemsItemNoCountMin),
+          myVote: zod.boolean().nullable(),
+          matched: zod.boolean(),
+          matchId: zod.string().nullable(),
+          plannedDate: zod.string().nullable(),
+        }),
+      ),
+    }),
+  ),
+});
 
 /**
  * @summary Create or update a dinner or grocery swipe session
  */
 export const SaveWeeklyPlanningSessionParams = zod.object({
-  "kind": zod.enum(['dinners', 'groceries'])
-})
+  kind: zod.enum(["dinners", "groceries"]),
+});
 
 export const saveWeeklyPlanningSessionBodyItemsItemIdMin = 1;
 export const saveWeeklyPlanningSessionBodyItemsItemIdMax = 120;
@@ -385,22 +603,51 @@ export const saveWeeklyPlanningSessionBodyItemsItemStoreMax = 80;
 
 export const saveWeeklyPlanningSessionBodyItemsMax = 100;
 
-
-
 export const SaveWeeklyPlanningSessionBody = zod.object({
-  "weekStart": zod.string(),
-  "items": zod.array(zod.object({
-  "id": zod.string().min(saveWeeklyPlanningSessionBodyItemsItemIdMin).max(saveWeeklyPlanningSessionBodyItemsItemIdMax),
-  "name": zod.string().min(saveWeeklyPlanningSessionBodyItemsItemNameMin).max(saveWeeklyPlanningSessionBodyItemsItemNameMax),
-  "category": zod.string().max(saveWeeklyPlanningSessionBodyItemsItemCategoryMax),
-  "description": zod.string().max(saveWeeklyPlanningSessionBodyItemsItemDescriptionMax),
-  "ingredients": zod.array(zod.string().max(saveWeeklyPlanningSessionBodyItemsItemIngredientsItemMax)).max(saveWeeklyPlanningSessionBodyItemsItemIngredientsMax),
-  "prepMinutes": zod.int().min(saveWeeklyPlanningSessionBodyItemsItemPrepMinutesMin).max(saveWeeklyPlanningSessionBodyItemsItemPrepMinutesMax),
-  "priceEstimate": zod.number().min(saveWeeklyPlanningSessionBodyItemsItemPriceEstimateMin).max(saveWeeklyPlanningSessionBodyItemsItemPriceEstimateMax),
-  "store": zod.string().max(saveWeeklyPlanningSessionBodyItemsItemStoreMax),
-  "source": zod.enum(['saved', 'imported', 'pantry-suggestion', 'grocery-list'])
-})).max(saveWeeklyPlanningSessionBodyItemsMax)
-})
+  weekStart: zod.string(),
+  items: zod
+    .array(
+      zod.object({
+        id: zod
+          .string()
+          .min(saveWeeklyPlanningSessionBodyItemsItemIdMin)
+          .max(saveWeeklyPlanningSessionBodyItemsItemIdMax),
+        name: zod
+          .string()
+          .min(saveWeeklyPlanningSessionBodyItemsItemNameMin)
+          .max(saveWeeklyPlanningSessionBodyItemsItemNameMax),
+        category: zod
+          .string()
+          .max(saveWeeklyPlanningSessionBodyItemsItemCategoryMax),
+        description: zod
+          .string()
+          .max(saveWeeklyPlanningSessionBodyItemsItemDescriptionMax),
+        ingredients: zod
+          .array(
+            zod
+              .string()
+              .max(saveWeeklyPlanningSessionBodyItemsItemIngredientsItemMax),
+          )
+          .max(saveWeeklyPlanningSessionBodyItemsItemIngredientsMax),
+        prepMinutes: zod
+          .int()
+          .min(saveWeeklyPlanningSessionBodyItemsItemPrepMinutesMin)
+          .max(saveWeeklyPlanningSessionBodyItemsItemPrepMinutesMax),
+        priceEstimate: zod
+          .number()
+          .min(saveWeeklyPlanningSessionBodyItemsItemPriceEstimateMin)
+          .max(saveWeeklyPlanningSessionBodyItemsItemPriceEstimateMax),
+        store: zod.string().max(saveWeeklyPlanningSessionBodyItemsItemStoreMax),
+        source: zod.enum([
+          "saved",
+          "imported",
+          "pantry-suggestion",
+          "grocery-list",
+        ]),
+      }),
+    )
+    .max(saveWeeklyPlanningSessionBodyItemsMax),
+});
 
 export const saveWeeklyPlanningSessionResponseMemberCountMin = 1;
 
@@ -430,34 +677,80 @@ export const saveWeeklyPlanningSessionResponseItemsItemYesCountMin = 0;
 
 export const saveWeeklyPlanningSessionResponseItemsItemNoCountMin = 0;
 
-
-
 export const SaveWeeklyPlanningSessionResponse = zod.object({
-  "id": zod.uuid(),
-  "kind": zod.enum(['dinners', 'groceries']),
-  "weekStart": zod.string(),
-  "memberCount": zod.int().min(saveWeeklyPlanningSessionResponseMemberCountMin),
-  "items": zod.array(zod.object({
-  "candidate": zod.object({
-  "id": zod.string().min(saveWeeklyPlanningSessionResponseItemsItemCandidateIdMin).max(saveWeeklyPlanningSessionResponseItemsItemCandidateIdMax),
-  "name": zod.string().min(saveWeeklyPlanningSessionResponseItemsItemCandidateNameMin).max(saveWeeklyPlanningSessionResponseItemsItemCandidateNameMax),
-  "category": zod.string().max(saveWeeklyPlanningSessionResponseItemsItemCandidateCategoryMax),
-  "description": zod.string().max(saveWeeklyPlanningSessionResponseItemsItemCandidateDescriptionMax),
-  "ingredients": zod.array(zod.string().max(saveWeeklyPlanningSessionResponseItemsItemCandidateIngredientsItemMax)).max(saveWeeklyPlanningSessionResponseItemsItemCandidateIngredientsMax),
-  "prepMinutes": zod.int().min(saveWeeklyPlanningSessionResponseItemsItemCandidatePrepMinutesMin).max(saveWeeklyPlanningSessionResponseItemsItemCandidatePrepMinutesMax),
-  "priceEstimate": zod.number().min(saveWeeklyPlanningSessionResponseItemsItemCandidatePriceEstimateMin).max(saveWeeklyPlanningSessionResponseItemsItemCandidatePriceEstimateMax),
-  "store": zod.string().max(saveWeeklyPlanningSessionResponseItemsItemCandidateStoreMax),
-  "source": zod.enum(['saved', 'imported', 'pantry-suggestion', 'grocery-list'])
-}),
-  "yesCount": zod.int().min(saveWeeklyPlanningSessionResponseItemsItemYesCountMin),
-  "noCount": zod.int().min(saveWeeklyPlanningSessionResponseItemsItemNoCountMin),
-  "myVote": zod.boolean().nullable(),
-  "matched": zod.boolean(),
-  "matchId": zod.string().nullable(),
-  "plannedDate": zod.string().nullable()
-}))
-})
-
+  id: zod.uuid(),
+  kind: zod.enum(["dinners", "groceries"]),
+  weekStart: zod.string(),
+  memberCount: zod.int().min(saveWeeklyPlanningSessionResponseMemberCountMin),
+  items: zod.array(
+    zod.object({
+      candidate: zod.object({
+        id: zod
+          .string()
+          .min(saveWeeklyPlanningSessionResponseItemsItemCandidateIdMin)
+          .max(saveWeeklyPlanningSessionResponseItemsItemCandidateIdMax),
+        name: zod
+          .string()
+          .min(saveWeeklyPlanningSessionResponseItemsItemCandidateNameMin)
+          .max(saveWeeklyPlanningSessionResponseItemsItemCandidateNameMax),
+        category: zod
+          .string()
+          .max(saveWeeklyPlanningSessionResponseItemsItemCandidateCategoryMax),
+        description: zod
+          .string()
+          .max(
+            saveWeeklyPlanningSessionResponseItemsItemCandidateDescriptionMax,
+          ),
+        ingredients: zod
+          .array(
+            zod
+              .string()
+              .max(
+                saveWeeklyPlanningSessionResponseItemsItemCandidateIngredientsItemMax,
+              ),
+          )
+          .max(
+            saveWeeklyPlanningSessionResponseItemsItemCandidateIngredientsMax,
+          ),
+        prepMinutes: zod
+          .int()
+          .min(
+            saveWeeklyPlanningSessionResponseItemsItemCandidatePrepMinutesMin,
+          )
+          .max(
+            saveWeeklyPlanningSessionResponseItemsItemCandidatePrepMinutesMax,
+          ),
+        priceEstimate: zod
+          .number()
+          .min(
+            saveWeeklyPlanningSessionResponseItemsItemCandidatePriceEstimateMin,
+          )
+          .max(
+            saveWeeklyPlanningSessionResponseItemsItemCandidatePriceEstimateMax,
+          ),
+        store: zod
+          .string()
+          .max(saveWeeklyPlanningSessionResponseItemsItemCandidateStoreMax),
+        source: zod.enum([
+          "saved",
+          "imported",
+          "pantry-suggestion",
+          "grocery-list",
+        ]),
+      }),
+      yesCount: zod
+        .int()
+        .min(saveWeeklyPlanningSessionResponseItemsItemYesCountMin),
+      noCount: zod
+        .int()
+        .min(saveWeeklyPlanningSessionResponseItemsItemNoCountMin),
+      myVote: zod.boolean().nullable(),
+      matched: zod.boolean(),
+      matchId: zod.string().nullable(),
+      plannedDate: zod.string().nullable(),
+    }),
+  ),
+});
 
 /**
  * @summary Cast or update the signed-in member's swipe
@@ -465,13 +758,14 @@ export const SaveWeeklyPlanningSessionResponse = zod.object({
 export const castWeeklyPlanningVoteBodyItemIdMin = 1;
 export const castWeeklyPlanningVoteBodyItemIdMax = 120;
 
-
-
 export const CastWeeklyPlanningVoteBody = zod.object({
-  "sessionId": zod.uuid(),
-  "itemId": zod.string().min(castWeeklyPlanningVoteBodyItemIdMin).max(castWeeklyPlanningVoteBodyItemIdMax),
-  "vote": zod.boolean()
-})
+  sessionId: zod.uuid(),
+  itemId: zod
+    .string()
+    .min(castWeeklyPlanningVoteBodyItemIdMin)
+    .max(castWeeklyPlanningVoteBodyItemIdMax),
+  vote: zod.boolean(),
+});
 
 export const castWeeklyPlanningVoteResponseMemberCountMin = 1;
 
@@ -501,45 +795,79 @@ export const castWeeklyPlanningVoteResponseItemsItemYesCountMin = 0;
 
 export const castWeeklyPlanningVoteResponseItemsItemNoCountMin = 0;
 
-
-
 export const CastWeeklyPlanningVoteResponse = zod.object({
-  "id": zod.uuid(),
-  "kind": zod.enum(['dinners', 'groceries']),
-  "weekStart": zod.string(),
-  "memberCount": zod.int().min(castWeeklyPlanningVoteResponseMemberCountMin),
-  "items": zod.array(zod.object({
-  "candidate": zod.object({
-  "id": zod.string().min(castWeeklyPlanningVoteResponseItemsItemCandidateIdMin).max(castWeeklyPlanningVoteResponseItemsItemCandidateIdMax),
-  "name": zod.string().min(castWeeklyPlanningVoteResponseItemsItemCandidateNameMin).max(castWeeklyPlanningVoteResponseItemsItemCandidateNameMax),
-  "category": zod.string().max(castWeeklyPlanningVoteResponseItemsItemCandidateCategoryMax),
-  "description": zod.string().max(castWeeklyPlanningVoteResponseItemsItemCandidateDescriptionMax),
-  "ingredients": zod.array(zod.string().max(castWeeklyPlanningVoteResponseItemsItemCandidateIngredientsItemMax)).max(castWeeklyPlanningVoteResponseItemsItemCandidateIngredientsMax),
-  "prepMinutes": zod.int().min(castWeeklyPlanningVoteResponseItemsItemCandidatePrepMinutesMin).max(castWeeklyPlanningVoteResponseItemsItemCandidatePrepMinutesMax),
-  "priceEstimate": zod.number().min(castWeeklyPlanningVoteResponseItemsItemCandidatePriceEstimateMin).max(castWeeklyPlanningVoteResponseItemsItemCandidatePriceEstimateMax),
-  "store": zod.string().max(castWeeklyPlanningVoteResponseItemsItemCandidateStoreMax),
-  "source": zod.enum(['saved', 'imported', 'pantry-suggestion', 'grocery-list'])
-}),
-  "yesCount": zod.int().min(castWeeklyPlanningVoteResponseItemsItemYesCountMin),
-  "noCount": zod.int().min(castWeeklyPlanningVoteResponseItemsItemNoCountMin),
-  "myVote": zod.boolean().nullable(),
-  "matched": zod.boolean(),
-  "matchId": zod.string().nullable(),
-  "plannedDate": zod.string().nullable()
-}))
-})
-
+  id: zod.uuid(),
+  kind: zod.enum(["dinners", "groceries"]),
+  weekStart: zod.string(),
+  memberCount: zod.int().min(castWeeklyPlanningVoteResponseMemberCountMin),
+  items: zod.array(
+    zod.object({
+      candidate: zod.object({
+        id: zod
+          .string()
+          .min(castWeeklyPlanningVoteResponseItemsItemCandidateIdMin)
+          .max(castWeeklyPlanningVoteResponseItemsItemCandidateIdMax),
+        name: zod
+          .string()
+          .min(castWeeklyPlanningVoteResponseItemsItemCandidateNameMin)
+          .max(castWeeklyPlanningVoteResponseItemsItemCandidateNameMax),
+        category: zod
+          .string()
+          .max(castWeeklyPlanningVoteResponseItemsItemCandidateCategoryMax),
+        description: zod
+          .string()
+          .max(castWeeklyPlanningVoteResponseItemsItemCandidateDescriptionMax),
+        ingredients: zod
+          .array(
+            zod
+              .string()
+              .max(
+                castWeeklyPlanningVoteResponseItemsItemCandidateIngredientsItemMax,
+              ),
+          )
+          .max(castWeeklyPlanningVoteResponseItemsItemCandidateIngredientsMax),
+        prepMinutes: zod
+          .int()
+          .min(castWeeklyPlanningVoteResponseItemsItemCandidatePrepMinutesMin)
+          .max(castWeeklyPlanningVoteResponseItemsItemCandidatePrepMinutesMax),
+        priceEstimate: zod
+          .number()
+          .min(castWeeklyPlanningVoteResponseItemsItemCandidatePriceEstimateMin)
+          .max(
+            castWeeklyPlanningVoteResponseItemsItemCandidatePriceEstimateMax,
+          ),
+        store: zod
+          .string()
+          .max(castWeeklyPlanningVoteResponseItemsItemCandidateStoreMax),
+        source: zod.enum([
+          "saved",
+          "imported",
+          "pantry-suggestion",
+          "grocery-list",
+        ]),
+      }),
+      yesCount: zod
+        .int()
+        .min(castWeeklyPlanningVoteResponseItemsItemYesCountMin),
+      noCount: zod.int().min(castWeeklyPlanningVoteResponseItemsItemNoCountMin),
+      myVote: zod.boolean().nullable(),
+      matched: zod.boolean(),
+      matchId: zod.string().nullable(),
+      plannedDate: zod.string().nullable(),
+    }),
+  ),
+});
 
 /**
  * @summary Place a matched dinner on a day this week
  */
 export const PlaceDinnerMatchParams = zod.object({
-  "matchId": zod.uuid()
-})
+  matchId: zod.uuid(),
+});
 
 export const PlaceDinnerMatchBody = zod.object({
-  "date": zod.string()
-})
+  date: zod.string(),
+});
 
 export const placeDinnerMatchResponseMemberCountMin = 1;
 
@@ -569,44 +897,73 @@ export const placeDinnerMatchResponseItemsItemYesCountMin = 0;
 
 export const placeDinnerMatchResponseItemsItemNoCountMin = 0;
 
-
-
 export const PlaceDinnerMatchResponse = zod.object({
-  "id": zod.uuid(),
-  "kind": zod.enum(['dinners', 'groceries']),
-  "weekStart": zod.string(),
-  "memberCount": zod.int().min(placeDinnerMatchResponseMemberCountMin),
-  "items": zod.array(zod.object({
-  "candidate": zod.object({
-  "id": zod.string().min(placeDinnerMatchResponseItemsItemCandidateIdMin).max(placeDinnerMatchResponseItemsItemCandidateIdMax),
-  "name": zod.string().min(placeDinnerMatchResponseItemsItemCandidateNameMin).max(placeDinnerMatchResponseItemsItemCandidateNameMax),
-  "category": zod.string().max(placeDinnerMatchResponseItemsItemCandidateCategoryMax),
-  "description": zod.string().max(placeDinnerMatchResponseItemsItemCandidateDescriptionMax),
-  "ingredients": zod.array(zod.string().max(placeDinnerMatchResponseItemsItemCandidateIngredientsItemMax)).max(placeDinnerMatchResponseItemsItemCandidateIngredientsMax),
-  "prepMinutes": zod.int().min(placeDinnerMatchResponseItemsItemCandidatePrepMinutesMin).max(placeDinnerMatchResponseItemsItemCandidatePrepMinutesMax),
-  "priceEstimate": zod.number().min(placeDinnerMatchResponseItemsItemCandidatePriceEstimateMin).max(placeDinnerMatchResponseItemsItemCandidatePriceEstimateMax),
-  "store": zod.string().max(placeDinnerMatchResponseItemsItemCandidateStoreMax),
-  "source": zod.enum(['saved', 'imported', 'pantry-suggestion', 'grocery-list'])
-}),
-  "yesCount": zod.int().min(placeDinnerMatchResponseItemsItemYesCountMin),
-  "noCount": zod.int().min(placeDinnerMatchResponseItemsItemNoCountMin),
-  "myVote": zod.boolean().nullable(),
-  "matched": zod.boolean(),
-  "matchId": zod.string().nullable(),
-  "plannedDate": zod.string().nullable()
-}))
-})
-
+  id: zod.uuid(),
+  kind: zod.enum(["dinners", "groceries"]),
+  weekStart: zod.string(),
+  memberCount: zod.int().min(placeDinnerMatchResponseMemberCountMin),
+  items: zod.array(
+    zod.object({
+      candidate: zod.object({
+        id: zod
+          .string()
+          .min(placeDinnerMatchResponseItemsItemCandidateIdMin)
+          .max(placeDinnerMatchResponseItemsItemCandidateIdMax),
+        name: zod
+          .string()
+          .min(placeDinnerMatchResponseItemsItemCandidateNameMin)
+          .max(placeDinnerMatchResponseItemsItemCandidateNameMax),
+        category: zod
+          .string()
+          .max(placeDinnerMatchResponseItemsItemCandidateCategoryMax),
+        description: zod
+          .string()
+          .max(placeDinnerMatchResponseItemsItemCandidateDescriptionMax),
+        ingredients: zod
+          .array(
+            zod
+              .string()
+              .max(
+                placeDinnerMatchResponseItemsItemCandidateIngredientsItemMax,
+              ),
+          )
+          .max(placeDinnerMatchResponseItemsItemCandidateIngredientsMax),
+        prepMinutes: zod
+          .int()
+          .min(placeDinnerMatchResponseItemsItemCandidatePrepMinutesMin)
+          .max(placeDinnerMatchResponseItemsItemCandidatePrepMinutesMax),
+        priceEstimate: zod
+          .number()
+          .min(placeDinnerMatchResponseItemsItemCandidatePriceEstimateMin)
+          .max(placeDinnerMatchResponseItemsItemCandidatePriceEstimateMax),
+        store: zod
+          .string()
+          .max(placeDinnerMatchResponseItemsItemCandidateStoreMax),
+        source: zod.enum([
+          "saved",
+          "imported",
+          "pantry-suggestion",
+          "grocery-list",
+        ]),
+      }),
+      yesCount: zod.int().min(placeDinnerMatchResponseItemsItemYesCountMin),
+      noCount: zod.int().min(placeDinnerMatchResponseItemsItemNoCountMin),
+      myVote: zod.boolean().nullable(),
+      matched: zod.boolean(),
+      matchId: zod.string().nullable(),
+      plannedDate: zod.string().nullable(),
+    }),
+  ),
+});
 
 /**
  * @summary Get the signed-in user's friend profile
  */
 export const GetFriendProfileResponse = zod.object({
-  "username": zod.string().nullable(),
-  "displayName": zod.string(),
-  "profileImageUrl": zod.string().nullable()
-})
-
+  username: zod.string().nullable(),
+  displayName: zod.string(),
+  profileImageUrl: zod.string().nullable(),
+});
 
 /**
  * @summary Choose a username for friend search
@@ -614,20 +971,23 @@ export const GetFriendProfileResponse = zod.object({
 export const updateFriendProfileBodyUsernameMin = 3;
 export const updateFriendProfileBodyUsernameMax = 24;
 
-
-export const updateFriendProfileBodyUsernameRegExp = new RegExp('^[a-zA-Z0-9_]+$');
-
+export const updateFriendProfileBodyUsernameRegExp = new RegExp(
+  "^[a-zA-Z0-9_]+$",
+);
 
 export const UpdateFriendProfileBody = zod.object({
-  "username": zod.string().min(updateFriendProfileBodyUsernameMin).max(updateFriendProfileBodyUsernameMax).regex(updateFriendProfileBodyUsernameRegExp)
-})
+  username: zod
+    .string()
+    .min(updateFriendProfileBodyUsernameMin)
+    .max(updateFriendProfileBodyUsernameMax)
+    .regex(updateFriendProfileBodyUsernameRegExp),
+});
 
 export const UpdateFriendProfileResponse = zod.object({
-  "username": zod.string().nullable(),
-  "displayName": zod.string(),
-  "profileImageUrl": zod.string().nullable()
-})
-
+  username: zod.string().nullable(),
+  displayName: zod.string(),
+  profileImageUrl: zod.string().nullable(),
+});
 
 /**
  * @summary Find an account by exact username
@@ -635,37 +995,49 @@ export const UpdateFriendProfileResponse = zod.object({
 export const searchFriendByUsernameQueryUsernameMin = 3;
 export const searchFriendByUsernameQueryUsernameMax = 24;
 
-
-
 export const SearchFriendByUsernameQueryParams = zod.object({
-  "username": zod.coerce.string().min(searchFriendByUsernameQueryUsernameMin).max(searchFriendByUsernameQueryUsernameMax)
-})
+  username: zod.coerce
+    .string()
+    .min(searchFriendByUsernameQueryUsernameMin)
+    .max(searchFriendByUsernameQueryUsernameMax),
+});
 
 export const SearchFriendByUsernameResponse = zod.object({
-  "account": zod.union([zod.object({
-  "userId": zod.string(),
-  "username": zod.string().nullable(),
-  "displayName": zod.string(),
-  "profileImageUrl": zod.string().nullable()
-}),zod.null()])
-})
-
+  account: zod.union([
+    zod.object({
+      userId: zod.string(),
+      username: zod.string().nullable(),
+      displayName: zod.string(),
+      profileImageUrl: zod.string().nullable(),
+    }),
+    zod.null(),
+  ]),
+});
 
 /**
  * @summary List friend requests and accepted friends
  */
 export const GetFriendsResponse = zod.object({
-  "connections": zod.array(zod.object({
-  "userId": zod.string(),
-  "username": zod.string().nullable(),
-  "displayName": zod.string(),
-  "profileImageUrl": zod.string().nullable()
-}).and(zod.object({
-  "status": zod.enum(['pending_incoming', 'pending_outgoing', 'accepted']),
-  "requestId": zod.string().nullable()
-})))
-})
-
+  connections: zod.array(
+    zod
+      .object({
+        userId: zod.string(),
+        username: zod.string().nullable(),
+        displayName: zod.string(),
+        profileImageUrl: zod.string().nullable(),
+      })
+      .and(
+        zod.object({
+          status: zod.enum([
+            "pending_incoming",
+            "pending_outgoing",
+            "accepted",
+          ]),
+          requestId: zod.string().nullable(),
+        }),
+      ),
+  ),
+});
 
 /**
  * @summary Send a friend request by username
@@ -673,49 +1045,55 @@ export const GetFriendsResponse = zod.object({
 export const sendFriendRequestBodyUsernameMin = 3;
 export const sendFriendRequestBodyUsernameMax = 24;
 
-
-
 export const SendFriendRequestBody = zod.object({
-  "username": zod.string().min(sendFriendRequestBodyUsernameMin).max(sendFriendRequestBodyUsernameMax)
-})
+  username: zod
+    .string()
+    .min(sendFriendRequestBodyUsernameMin)
+    .max(sendFriendRequestBodyUsernameMax),
+});
 
-export const SendFriendRequestResponse = zod.object({
-  "userId": zod.string(),
-  "username": zod.string().nullable(),
-  "displayName": zod.string(),
-  "profileImageUrl": zod.string().nullable()
-}).and(zod.object({
-  "status": zod.enum(['pending_incoming', 'pending_outgoing', 'accepted']),
-  "requestId": zod.string().nullable()
-}))
-
+export const SendFriendRequestResponse = zod
+  .object({
+    userId: zod.string(),
+    username: zod.string().nullable(),
+    displayName: zod.string(),
+    profileImageUrl: zod.string().nullable(),
+  })
+  .and(
+    zod.object({
+      status: zod.enum(["pending_incoming", "pending_outgoing", "accepted"]),
+      requestId: zod.string().nullable(),
+    }),
+  );
 
 /**
  * @summary Accept an incoming friend request
  */
 export const AcceptFriendRequestParams = zod.object({
-  "requestId": zod.uuid()
-})
+  requestId: zod.uuid(),
+});
 
-export const AcceptFriendRequestResponse = zod.object({
-  "userId": zod.string(),
-  "username": zod.string().nullable(),
-  "displayName": zod.string(),
-  "profileImageUrl": zod.string().nullable()
-}).and(zod.object({
-  "status": zod.enum(['pending_incoming', 'pending_outgoing', 'accepted']),
-  "requestId": zod.string().nullable()
-}))
-
+export const AcceptFriendRequestResponse = zod
+  .object({
+    userId: zod.string(),
+    username: zod.string().nullable(),
+    displayName: zod.string(),
+    profileImageUrl: zod.string().nullable(),
+  })
+  .and(
+    zod.object({
+      status: zod.enum(["pending_incoming", "pending_outgoing", "accepted"]),
+      requestId: zod.string().nullable(),
+    }),
+  );
 
 /**
  * @summary Create an expiring private friend invite
  */
 export const CreateFriendInviteResponse = zod.object({
-  "inviteCode": zod.string(),
-  "expiresAt": zod.coerce.date()
-})
-
+  inviteCode: zod.string(),
+  expiresAt: zod.coerce.date(),
+});
 
 /**
  * @summary Accept a private friend invite
@@ -723,22 +1101,61 @@ export const CreateFriendInviteResponse = zod.object({
 export const acceptFriendInviteBodyInviteCodeMin = 16;
 export const acceptFriendInviteBodyInviteCodeMax = 128;
 
-
-
 export const AcceptFriendInviteBody = zod.object({
-  "inviteCode": zod.string().min(acceptFriendInviteBodyInviteCodeMin).max(acceptFriendInviteBodyInviteCodeMax)
-})
+  inviteCode: zod
+    .string()
+    .min(acceptFriendInviteBodyInviteCodeMin)
+    .max(acceptFriendInviteBodyInviteCodeMax),
+});
 
-export const AcceptFriendInviteResponse = zod.object({
-  "userId": zod.string(),
-  "username": zod.string().nullable(),
-  "displayName": zod.string(),
-  "profileImageUrl": zod.string().nullable()
-}).and(zod.object({
-  "status": zod.enum(['pending_incoming', 'pending_outgoing', 'accepted']),
-  "requestId": zod.string().nullable()
-}))
+export const AcceptFriendInviteResponse = zod
+  .object({
+    userId: zod.string(),
+    username: zod.string().nullable(),
+    displayName: zod.string(),
+    profileImageUrl: zod.string().nullable(),
+  })
+  .and(
+    zod.object({
+      status: zod.enum(["pending_incoming", "pending_outgoing", "accepted"]),
+      requestId: zod.string().nullable(),
+    }),
+  );
 
+/**
+ * @summary Request a private upload URL for a receipt copy the household chose to keep
+ */
+export const requestReceiptPhotoUploadBodyNameMin = 1;
+export const requestReceiptPhotoUploadBodyNameMax = 200;
+
+export const requestReceiptPhotoUploadBodySizeMin = 1;
+export const requestReceiptPhotoUploadBodySizeMax = 8388608;
+
+export const RequestReceiptPhotoUploadBody = zod.object({
+  name: zod
+    .string()
+    .min(requestReceiptPhotoUploadBodyNameMin)
+    .max(requestReceiptPhotoUploadBodyNameMax),
+  size: zod
+    .int()
+    .min(requestReceiptPhotoUploadBodySizeMin)
+    .max(requestReceiptPhotoUploadBodySizeMax),
+  contentType: zod.enum(["image/jpeg", "image/png", "image/webp"]),
+});
+
+export const RequestReceiptPhotoUploadResponse = zod.object({
+  uploadId: zod.uuid(),
+  uploadURL: zod.url(),
+});
+
+/**
+ * @summary Stream a kept receipt copy to members of the household that saved it
+ */
+export const GetReceiptPhotoParams = zod.object({
+  uploadId: zod.uuid(),
+});
+
+export const GetReceiptPhotoResponse = zod.unknown();
 
 /**
  * @summary Request a private upload URL for a meal photo
@@ -749,19 +1166,22 @@ export const requestMealPhotoUploadBodyNameMax = 200;
 export const requestMealPhotoUploadBodySizeMin = 1;
 export const requestMealPhotoUploadBodySizeMax = 8388608;
 
-
-
 export const RequestMealPhotoUploadBody = zod.object({
-  "name": zod.string().min(requestMealPhotoUploadBodyNameMin).max(requestMealPhotoUploadBodyNameMax),
-  "size": zod.int().min(requestMealPhotoUploadBodySizeMin).max(requestMealPhotoUploadBodySizeMax),
-  "contentType": zod.enum(['image/jpeg', 'image/png', 'image/webp'])
-})
+  name: zod
+    .string()
+    .min(requestMealPhotoUploadBodyNameMin)
+    .max(requestMealPhotoUploadBodyNameMax),
+  size: zod
+    .int()
+    .min(requestMealPhotoUploadBodySizeMin)
+    .max(requestMealPhotoUploadBodySizeMax),
+  contentType: zod.enum(["image/jpeg", "image/png", "image/webp"]),
+});
 
 export const RequestMealPhotoUploadResponse = zod.object({
-  "uploadId": zod.uuid(),
-  "uploadURL": zod.url()
-})
-
+  uploadId: zod.uuid(),
+  uploadURL: zod.url(),
+});
 
 /**
  * @summary Share a finished-meal photo with accepted friends
@@ -770,210 +1190,212 @@ export const createMealPostBodyCaptionMax = 500;
 
 export const createMealPostBodyRecipeIdMax = 120;
 
-
-
 export const CreateMealPostBody = zod.object({
-  "caption": zod.string().max(createMealPostBodyCaptionMax),
-  "mediaUploadId": zod.uuid(),
-  "recipeId": zod.string().max(createMealPostBodyRecipeIdMax).nullable()
-})
+  caption: zod.string().max(createMealPostBodyCaptionMax),
+  mediaUploadId: zod.uuid(),
+  recipeId: zod.string().max(createMealPostBodyRecipeIdMax).nullable(),
+});
 
 export const createMealPostResponseReactionsItemCountMin = 0;
 
-
-
 export const CreateMealPostResponse = zod.object({
-  "id": zod.uuid(),
-  "authorUserId": zod.string(),
-  "authorUsername": zod.string().nullable(),
-  "authorDisplayName": zod.string(),
-  "caption": zod.string(),
-  "recipeId": zod.string().nullable(),
-  "recipeName": zod.string().nullable(),
-  "mediaUrl": zod.string(),
-  "createdAt": zod.coerce.date(),
-  "reactions": zod.array(zod.object({
-  "emoji": zod.string(),
-  "count": zod.int().min(createMealPostResponseReactionsItemCountMin),
-  "reactedByMe": zod.boolean()
-})),
-  "comments": zod.array(zod.object({
-  "id": zod.uuid(),
-  "authorUserId": zod.string(),
-  "authorUsername": zod.string().nullable(),
-  "authorDisplayName": zod.string(),
-  "text": zod.string(),
-  "createdAt": zod.coerce.date()
-}))
-})
-
+  id: zod.uuid(),
+  authorUserId: zod.string(),
+  authorUsername: zod.string().nullable(),
+  authorDisplayName: zod.string(),
+  caption: zod.string(),
+  recipeId: zod.string().nullable(),
+  recipeName: zod.string().nullable(),
+  mediaUrl: zod.string(),
+  createdAt: zod.coerce.date(),
+  reactions: zod.array(
+    zod.object({
+      emoji: zod.string(),
+      count: zod.int().min(createMealPostResponseReactionsItemCountMin),
+      reactedByMe: zod.boolean(),
+    }),
+  ),
+  comments: zod.array(
+    zod.object({
+      id: zod.uuid(),
+      authorUserId: zod.string(),
+      authorUsername: zod.string().nullable(),
+      authorDisplayName: zod.string(),
+      text: zod.string(),
+      createdAt: zod.coerce.date(),
+    }),
+  ),
+});
 
 /**
  * @summary Update the author's meal post caption
  */
 export const UpdateMealPostParams = zod.object({
-  "postId": zod.uuid()
-})
+  postId: zod.uuid(),
+});
 
 export const updateMealPostBodyCaptionMax = 500;
 
-
-
 export const UpdateMealPostBody = zod.object({
-  "caption": zod.string().max(updateMealPostBodyCaptionMax)
-})
+  caption: zod.string().max(updateMealPostBodyCaptionMax),
+});
 
 export const updateMealPostResponseReactionsItemCountMin = 0;
 
-
-
 export const UpdateMealPostResponse = zod.object({
-  "id": zod.uuid(),
-  "authorUserId": zod.string(),
-  "authorUsername": zod.string().nullable(),
-  "authorDisplayName": zod.string(),
-  "caption": zod.string(),
-  "recipeId": zod.string().nullable(),
-  "recipeName": zod.string().nullable(),
-  "mediaUrl": zod.string(),
-  "createdAt": zod.coerce.date(),
-  "reactions": zod.array(zod.object({
-  "emoji": zod.string(),
-  "count": zod.int().min(updateMealPostResponseReactionsItemCountMin),
-  "reactedByMe": zod.boolean()
-})),
-  "comments": zod.array(zod.object({
-  "id": zod.uuid(),
-  "authorUserId": zod.string(),
-  "authorUsername": zod.string().nullable(),
-  "authorDisplayName": zod.string(),
-  "text": zod.string(),
-  "createdAt": zod.coerce.date()
-}))
-})
-
+  id: zod.uuid(),
+  authorUserId: zod.string(),
+  authorUsername: zod.string().nullable(),
+  authorDisplayName: zod.string(),
+  caption: zod.string(),
+  recipeId: zod.string().nullable(),
+  recipeName: zod.string().nullable(),
+  mediaUrl: zod.string(),
+  createdAt: zod.coerce.date(),
+  reactions: zod.array(
+    zod.object({
+      emoji: zod.string(),
+      count: zod.int().min(updateMealPostResponseReactionsItemCountMin),
+      reactedByMe: zod.boolean(),
+    }),
+  ),
+  comments: zod.array(
+    zod.object({
+      id: zod.uuid(),
+      authorUserId: zod.string(),
+      authorUsername: zod.string().nullable(),
+      authorDisplayName: zod.string(),
+      text: zod.string(),
+      createdAt: zod.coerce.date(),
+    }),
+  ),
+});
 
 /**
  * @summary Delete the author's meal post and private photo
  */
 export const DeleteMealPostParams = zod.object({
-  "postId": zod.uuid()
-})
+  postId: zod.uuid(),
+});
 
-export const DeleteMealPostResponse = zod.void()
-
+export const DeleteMealPostResponse = zod.void();
 
 /**
  * @summary Get recent private friend activity
  */
 export const getFriendsFeedResponsePostsItemReactionsItemCountMin = 0;
 
-
-
 export const GetFriendsFeedResponse = zod.object({
-  "posts": zod.array(zod.object({
-  "id": zod.uuid(),
-  "authorUserId": zod.string(),
-  "authorUsername": zod.string().nullable(),
-  "authorDisplayName": zod.string(),
-  "caption": zod.string(),
-  "recipeId": zod.string().nullable(),
-  "recipeName": zod.string().nullable(),
-  "mediaUrl": zod.string(),
-  "createdAt": zod.coerce.date(),
-  "reactions": zod.array(zod.object({
-  "emoji": zod.string(),
-  "count": zod.int().min(getFriendsFeedResponsePostsItemReactionsItemCountMin),
-  "reactedByMe": zod.boolean()
-})),
-  "comments": zod.array(zod.object({
-  "id": zod.uuid(),
-  "authorUserId": zod.string(),
-  "authorUsername": zod.string().nullable(),
-  "authorDisplayName": zod.string(),
-  "text": zod.string(),
-  "createdAt": zod.coerce.date()
-}))
-})),
-  "recipeShares": zod.array(zod.object({
-  "id": zod.uuid(),
-  "senderUserId": zod.string(),
-  "senderUsername": zod.string().nullable(),
-  "senderDisplayName": zod.string(),
-  "recipe": zod.object({
-  "id": zod.string(),
-  "name": zod.string(),
-  "category": zod.string(),
-  "description": zod.string(),
-  "ingredients": zod.array(zod.string()),
-  "prepMinutes": zod.int(),
-  "instructions": zod.array(zod.string())
-}),
-  "createdAt": zod.coerce.date(),
-  "savedAt": zod.coerce.date().nullable()
-}))
-})
-
+  posts: zod.array(
+    zod.object({
+      id: zod.uuid(),
+      authorUserId: zod.string(),
+      authorUsername: zod.string().nullable(),
+      authorDisplayName: zod.string(),
+      caption: zod.string(),
+      recipeId: zod.string().nullable(),
+      recipeName: zod.string().nullable(),
+      mediaUrl: zod.string(),
+      createdAt: zod.coerce.date(),
+      reactions: zod.array(
+        zod.object({
+          emoji: zod.string(),
+          count: zod
+            .int()
+            .min(getFriendsFeedResponsePostsItemReactionsItemCountMin),
+          reactedByMe: zod.boolean(),
+        }),
+      ),
+      comments: zod.array(
+        zod.object({
+          id: zod.uuid(),
+          authorUserId: zod.string(),
+          authorUsername: zod.string().nullable(),
+          authorDisplayName: zod.string(),
+          text: zod.string(),
+          createdAt: zod.coerce.date(),
+        }),
+      ),
+    }),
+  ),
+  recipeShares: zod.array(
+    zod.object({
+      id: zod.uuid(),
+      senderUserId: zod.string(),
+      senderUsername: zod.string().nullable(),
+      senderDisplayName: zod.string(),
+      recipe: zod.object({
+        id: zod.string(),
+        name: zod.string(),
+        category: zod.string(),
+        description: zod.string(),
+        ingredients: zod.array(zod.string()),
+        prepMinutes: zod.int(),
+        instructions: zod.array(zod.string()),
+      }),
+      createdAt: zod.coerce.date(),
+      savedAt: zod.coerce.date().nullable(),
+    }),
+  ),
+});
 
 /**
  * @summary Stream a meal photo to its author or accepted friends
  */
 export const GetFriendMealPhotoParams = zod.object({
-  "postId": zod.uuid()
-})
+  postId: zod.uuid(),
+});
 
-export const GetFriendMealPhotoResponse = zod.unknown()
-
+export const GetFriendMealPhotoResponse = zod.unknown();
 
 /**
  * @summary Comment on a friend's meal post
  */
 export const AddMealPostCommentParams = zod.object({
-  "postId": zod.uuid()
-})
+  postId: zod.uuid(),
+});
 
 export const addMealPostCommentBodyTextMin = 1;
 export const addMealPostCommentBodyTextMax = 500;
 
-
-
 export const AddMealPostCommentBody = zod.object({
-  "text": zod.string().min(addMealPostCommentBodyTextMin).max(addMealPostCommentBodyTextMax)
-})
+  text: zod
+    .string()
+    .min(addMealPostCommentBodyTextMin)
+    .max(addMealPostCommentBodyTextMax),
+});
 
 export const AddMealPostCommentResponse = zod.object({
-  "id": zod.uuid(),
-  "authorUserId": zod.string(),
-  "authorUsername": zod.string().nullable(),
-  "authorDisplayName": zod.string(),
-  "text": zod.string(),
-  "createdAt": zod.coerce.date()
-})
-
+  id: zod.uuid(),
+  authorUserId: zod.string(),
+  authorUsername: zod.string().nullable(),
+  authorDisplayName: zod.string(),
+  text: zod.string(),
+  createdAt: zod.coerce.date(),
+});
 
 /**
  * @summary Add or remove an emoji reaction
  */
 export const ToggleMealPostReactionParams = zod.object({
-  "postId": zod.uuid()
-})
+  postId: zod.uuid(),
+});
 
 export const ToggleMealPostReactionBody = zod.object({
-  "emoji": zod.enum(['❤️', '😍', '👏', '🤤', '✨', '🙌'])
-})
+  emoji: zod.enum(["❤️", "😍", "👏", "🤤", "✨", "🙌"]),
+});
 
 export const toggleMealPostReactionResponseReactionsItemCountMin = 0;
 
-
-
 export const ToggleMealPostReactionResponse = zod.object({
-  "reactions": zod.array(zod.object({
-  "emoji": zod.string(),
-  "count": zod.int().min(toggleMealPostReactionResponseReactionsItemCountMin),
-  "reactedByMe": zod.boolean()
-}))
-})
-
+  reactions: zod.array(
+    zod.object({
+      emoji: zod.string(),
+      count: zod.int().min(toggleMealPostReactionResponseReactionsItemCountMin),
+      reactedByMe: zod.boolean(),
+    }),
+  ),
+});
 
 /**
  * @summary Share a saved recipe with an accepted friend
@@ -981,80 +1403,84 @@ export const ToggleMealPostReactionResponse = zod.object({
 export const shareRecipeWithFriendBodyRecipeIdMin = 1;
 export const shareRecipeWithFriendBodyRecipeIdMax = 120;
 
-
-
 export const ShareRecipeWithFriendBody = zod.object({
-  "recipientUserId": zod.string(),
-  "recipeId": zod.string().min(shareRecipeWithFriendBodyRecipeIdMin).max(shareRecipeWithFriendBodyRecipeIdMax)
-})
+  recipientUserId: zod.string(),
+  recipeId: zod
+    .string()
+    .min(shareRecipeWithFriendBodyRecipeIdMin)
+    .max(shareRecipeWithFriendBodyRecipeIdMax),
+});
 
 export const ShareRecipeWithFriendResponse = zod.object({
-  "id": zod.uuid(),
-  "senderUserId": zod.string(),
-  "senderUsername": zod.string().nullable(),
-  "senderDisplayName": zod.string(),
-  "recipe": zod.object({
-  "id": zod.string(),
-  "name": zod.string(),
-  "category": zod.string(),
-  "description": zod.string(),
-  "ingredients": zod.array(zod.string()),
-  "prepMinutes": zod.int(),
-  "instructions": zod.array(zod.string())
-}),
-  "createdAt": zod.coerce.date(),
-  "savedAt": zod.coerce.date().nullable()
-})
-
+  id: zod.uuid(),
+  senderUserId: zod.string(),
+  senderUsername: zod.string().nullable(),
+  senderDisplayName: zod.string(),
+  recipe: zod.object({
+    id: zod.string(),
+    name: zod.string(),
+    category: zod.string(),
+    description: zod.string(),
+    ingredients: zod.array(zod.string()),
+    prepMinutes: zod.int(),
+    instructions: zod.array(zod.string()),
+  }),
+  createdAt: zod.coerce.date(),
+  savedAt: zod.coerce.date().nullable(),
+});
 
 /**
  * @summary Save a recipe shared directly with the signed-in user
  */
 export const SaveSharedRecipeParams = zod.object({
-  "shareId": zod.uuid()
-})
+  shareId: zod.uuid(),
+});
 
 export const SaveSharedRecipeResponse = zod.object({
-  "shareId": zod.uuid(),
-  "recipe": zod.object({
-  "id": zod.string(),
-  "name": zod.string(),
-  "category": zod.string(),
-  "description": zod.string(),
-  "ingredients": zod.array(zod.string()),
-  "prepMinutes": zod.int(),
-  "instructions": zod.array(zod.string())
-}),
-  "sharedByUsername": zod.string(),
-  "sharedByDisplayName": zod.string()
-})
-
+  shareId: zod.uuid(),
+  recipe: zod.object({
+    id: zod.string(),
+    name: zod.string(),
+    category: zod.string(),
+    description: zod.string(),
+    ingredients: zod.array(zod.string()),
+    prepMinutes: zod.int(),
+    instructions: zod.array(zod.string()),
+  }),
+  sharedByUsername: zod.string(),
+  sharedByDisplayName: zod.string(),
+});
 
 /**
  * @summary List challenges joined by the signed-in user
  */
 export const getFriendChallengesResponseChallengesItemParticipantsItemProgressMin = 0;
 
-
-
 export const GetFriendChallengesResponse = zod.object({
-  "challenges": zod.array(zod.object({
-  "id": zod.uuid(),
-  "type": zod.enum(['no-waste-week', 'pantry-clean-out']),
-  "title": zod.string(),
-  "createdByUserId": zod.string(),
-  "startsOn": zod.coerce.date(),
-  "endsOn": zod.coerce.date(),
-  "participants": zod.array(zod.object({
-  "userId": zod.string(),
-  "username": zod.string().nullable(),
-  "displayName": zod.string(),
-  "progress": zod.int().min(getFriendChallengesResponseChallengesItemParticipantsItemProgressMin),
-  "joinedAt": zod.coerce.date()
-}))
-}))
-})
-
+  challenges: zod.array(
+    zod.object({
+      id: zod.uuid(),
+      type: zod.enum(["no-waste-week", "pantry-clean-out"]),
+      title: zod.string(),
+      createdByUserId: zod.string(),
+      startsOn: zod.coerce.date(),
+      endsOn: zod.coerce.date(),
+      participants: zod.array(
+        zod.object({
+          userId: zod.string(),
+          username: zod.string().nullable(),
+          displayName: zod.string(),
+          progress: zod
+            .int()
+            .min(
+              getFriendChallengesResponseChallengesItemParticipantsItemProgressMin,
+            ),
+          joinedAt: zod.coerce.date(),
+        }),
+      ),
+    }),
+  ),
+});
 
 /**
  * @summary Start a food-saving challenge with friends
@@ -1062,96 +1488,100 @@ export const GetFriendChallengesResponse = zod.object({
 export const createFriendChallengeBodyParticipantUserIdsMin = 1;
 export const createFriendChallengeBodyParticipantUserIdsMax = 20;
 
-
-
 export const CreateFriendChallengeBody = zod.object({
-  "type": zod.enum(['no-waste-week', 'pantry-clean-out']),
-  "participantUserIds": zod.array(zod.string()).min(createFriendChallengeBodyParticipantUserIdsMin).max(createFriendChallengeBodyParticipantUserIdsMax)
-})
+  type: zod.enum(["no-waste-week", "pantry-clean-out"]),
+  participantUserIds: zod
+    .array(zod.string())
+    .min(createFriendChallengeBodyParticipantUserIdsMin)
+    .max(createFriendChallengeBodyParticipantUserIdsMax),
+});
 
 export const createFriendChallengeResponseParticipantsItemProgressMin = 0;
 
-
-
 export const CreateFriendChallengeResponse = zod.object({
-  "id": zod.uuid(),
-  "type": zod.enum(['no-waste-week', 'pantry-clean-out']),
-  "title": zod.string(),
-  "createdByUserId": zod.string(),
-  "startsOn": zod.coerce.date(),
-  "endsOn": zod.coerce.date(),
-  "participants": zod.array(zod.object({
-  "userId": zod.string(),
-  "username": zod.string().nullable(),
-  "displayName": zod.string(),
-  "progress": zod.int().min(createFriendChallengeResponseParticipantsItemProgressMin),
-  "joinedAt": zod.coerce.date()
-}))
-})
-
+  id: zod.uuid(),
+  type: zod.enum(["no-waste-week", "pantry-clean-out"]),
+  title: zod.string(),
+  createdByUserId: zod.string(),
+  startsOn: zod.coerce.date(),
+  endsOn: zod.coerce.date(),
+  participants: zod.array(
+    zod.object({
+      userId: zod.string(),
+      username: zod.string().nullable(),
+      displayName: zod.string(),
+      progress: zod
+        .int()
+        .min(createFriendChallengeResponseParticipantsItemProgressMin),
+      joinedAt: zod.coerce.date(),
+    }),
+  ),
+});
 
 /**
  * @summary Join a friend's challenge
  */
 export const JoinFriendChallengeParams = zod.object({
-  "challengeId": zod.uuid()
-})
+  challengeId: zod.uuid(),
+});
 
 export const joinFriendChallengeResponseParticipantsItemProgressMin = 0;
 
-
-
 export const JoinFriendChallengeResponse = zod.object({
-  "id": zod.uuid(),
-  "type": zod.enum(['no-waste-week', 'pantry-clean-out']),
-  "title": zod.string(),
-  "createdByUserId": zod.string(),
-  "startsOn": zod.coerce.date(),
-  "endsOn": zod.coerce.date(),
-  "participants": zod.array(zod.object({
-  "userId": zod.string(),
-  "username": zod.string().nullable(),
-  "displayName": zod.string(),
-  "progress": zod.int().min(joinFriendChallengeResponseParticipantsItemProgressMin),
-  "joinedAt": zod.coerce.date()
-}))
-})
-
+  id: zod.uuid(),
+  type: zod.enum(["no-waste-week", "pantry-clean-out"]),
+  title: zod.string(),
+  createdByUserId: zod.string(),
+  startsOn: zod.coerce.date(),
+  endsOn: zod.coerce.date(),
+  participants: zod.array(
+    zod.object({
+      userId: zod.string(),
+      username: zod.string().nullable(),
+      displayName: zod.string(),
+      progress: zod
+        .int()
+        .min(joinFriendChallengeResponseParticipantsItemProgressMin),
+      joinedAt: zod.coerce.date(),
+    }),
+  ),
+});
 
 /**
  * @summary Log a food-saving challenge win
  */
 export const LogFriendChallengeProgressParams = zod.object({
-  "challengeId": zod.uuid()
-})
+  challengeId: zod.uuid(),
+});
 
 export const logFriendChallengeProgressBodyIncrementMin = 1;
 export const logFriendChallengeProgressBodyIncrementMax = 10;
 
-
-
 export const LogFriendChallengeProgressBody = zod.object({
-  "increment": zod.int().min(logFriendChallengeProgressBodyIncrementMin).max(logFriendChallengeProgressBodyIncrementMax)
-})
+  increment: zod
+    .int()
+    .min(logFriendChallengeProgressBodyIncrementMin)
+    .max(logFriendChallengeProgressBodyIncrementMax),
+});
 
 export const logFriendChallengeProgressResponseParticipantsItemProgressMin = 0;
 
-
-
 export const LogFriendChallengeProgressResponse = zod.object({
-  "id": zod.uuid(),
-  "type": zod.enum(['no-waste-week', 'pantry-clean-out']),
-  "title": zod.string(),
-  "createdByUserId": zod.string(),
-  "startsOn": zod.coerce.date(),
-  "endsOn": zod.coerce.date(),
-  "participants": zod.array(zod.object({
-  "userId": zod.string(),
-  "username": zod.string().nullable(),
-  "displayName": zod.string(),
-  "progress": zod.int().min(logFriendChallengeProgressResponseParticipantsItemProgressMin),
-  "joinedAt": zod.coerce.date()
-}))
-})
-
-
+  id: zod.uuid(),
+  type: zod.enum(["no-waste-week", "pantry-clean-out"]),
+  title: zod.string(),
+  createdByUserId: zod.string(),
+  startsOn: zod.coerce.date(),
+  endsOn: zod.coerce.date(),
+  participants: zod.array(
+    zod.object({
+      userId: zod.string(),
+      username: zod.string().nullable(),
+      displayName: zod.string(),
+      progress: zod
+        .int()
+        .min(logFriendChallengeProgressResponseParticipantsItemProgressMin),
+      joinedAt: zod.coerce.date(),
+    }),
+  ),
+});

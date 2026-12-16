@@ -5,14 +5,14 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
-import type { RecipePhotoInputMimeType } from './recipePhotoInputMimeType';
+import type { RecipePhotoInputMimeType } from "./recipePhotoInputMimeType.ts";
 
 export interface RecipePhotoInput {
   /**
-     * Base64-encoded image data without a data URL prefix
-     * @minLength 1
-     * @maxLength 4500000
-     */
+   * Base64-encoded image data without a data URL prefix
+   * @minLength 1
+   * @maxLength 4500000
+   */
   imageData: string;
   mimeType: RecipePhotoInputMimeType;
 }

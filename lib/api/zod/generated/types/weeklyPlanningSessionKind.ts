@@ -6,10 +6,10 @@
  * OpenAPI spec version: 0.1.0
  */
 
-export type WeeklyPlanningSessionKind = typeof WeeklyPlanningSessionKind[keyof typeof WeeklyPlanningSessionKind];
-
+export type WeeklyPlanningSessionKind =
+  (typeof WeeklyPlanningSessionKind)[keyof typeof WeeklyPlanningSessionKind];
 
 export const WeeklyPlanningSessionKind = {
-  dinners: 'dinners',
-  groceries: 'groceries',
+  dinners: "dinners",
+  groceries: "groceries",
 } as const;

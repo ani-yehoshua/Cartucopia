@@ -9,8 +9,8 @@
 export interface RecipeShareInput {
   recipientUserId: string;
   /**
-     * @minLength 1
-     * @maxLength 120
-     */
+   * @minLength 1
+   * @maxLength 120
+   */
   recipeId: string;
 }

@@ -5,11 +5,11 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
-import type { FriendAccount } from './friendAccount';
-import type { FriendConnectionStatus } from './friendConnectionStatus';
+import type { FriendAccount } from "./friendAccount.ts";
+import type { FriendConnectionStatus } from "./friendConnectionStatus.ts";
 
-export type FriendConnection = FriendAccount & ({
+export type FriendConnection = FriendAccount & {
   status: FriendConnectionStatus;
   /** @nullable */
   requestId: string | null;
-});
+};

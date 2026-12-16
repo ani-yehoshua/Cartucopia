@@ -10,8 +10,9 @@ A household-first kitchen app: pantry tracking, meal planning, shared grocery li
 
 ## Where things live
 
-- `app/(kitchen)/` — the app pages. `layout.tsx` wraps them in `KitchenShell`, which handles sign-in, household setup, and syncing the shared kitchen.
-- `components/kitchen/kitchen-app.tsx` — the shell, shared state, and the Pantry/Meals/Shop/Recap pages (formerly `App.tsx`).
+- `app/(kitchen)/` — one empty page per kitchen address (`/`, `/pantry`, `/meals`, `/shop`, `/spending`, `/together`, `/friends`, `/share`, `/recap`). `layout.tsx` renders `KitchenShell`, whose `<Switch>` picks the screen, so shell state survives tab changes.
+- `components/kitchen/kitchen-app.tsx` — the shell (sign-in, intro, household setup, shared-kitchen sync), shared state, and the Home/Pantry/Meals/Shop/Recap screens (formerly `App.tsx`).
+- `lib/router.tsx` — `Link`, `Route`, `Switch` and `useLocation` (the wouter API the app was written against) on top of Next's router.
 - `components/household-access-screen.tsx` — welcome, email-code sign-in, household setup, local-data import.
 - `app/api/**/route.ts` — one-line Route Handlers that re-export handlers from `lib/server/routes/*`.
 - `lib/server/http.ts` — the small `req`/`res` adapter those handlers use (they were Express handlers).
@@ -27,8 +28,24 @@ A household-first kitchen app: pantry tracking, meal planning, shared grocery li
 - Household points and levels are calculated from that shared purchase and food-use history, so all members see the same progress.
 - Existing device data is never copied into a household without an explicit import choice.
 - The server reaches Postgres directly via `DATABASE_URL`; all tables have RLS on with no policies, so the public Supabase API can't read app data.
-- Meal photos live in the private `meal-photos` bucket. Upload = one-time signed upload URL; view = `/api/friends/posts/:id/photo`, which checks friendship then redirects to a 60-second signed URL.
+- Storage buckets: `meal-photos` (private, friends' meal posts), `receipt-photos` (private, kept receipts), `recipe-photos` (public, imported recipe photos and people's own meal photos under random names). Private uploads use one-time signed upload URLs; private reads go through an API route that checks access (friendship or household membership) and then redirects to a 60-second signed URL, because Vercel Functions can't stream large bodies.
+- Savings come only from recorded estimates (budget headroom, cheaper swaps, food used before it faded). Demo-week data is flagged `isDemo`, excluded from every total and streak, and removable from Home.
+- Celebrations are stored in shared state with a stable key and a `seenBy` list of member ids; merges union `seenBy`, so each event shows once per member and a partner sees it on their next open. Level and goal milestones are compared against the last values seen on this device, so loading the app never replays old milestones.
+- Savings goals (max 3, one active) are motivational only: no bank is connected and no money moves. The recap card shows goal percent, and the dollar target only when the user opts in. It never shows the budget or grocery list.
+- Receipt scans read line items, then match each one to a pantry item, a line on the estimated trip being updated, a new pantry item, or "price only". A receipt that belongs to an estimated trip updates that trip's `actualTotal` in place, so the trip is never counted twice. Real prices are stored as `paidPrice` (pantry) and `actualPrice` (trip items).
+- `priceHistory` in shared state keeps one entry per item (newest price first, up to 6 points). Grocery estimates prefer it and are labelled "based on your receipts". Merges keep the newest entry and union price points.
+- Receipt images are dropped after reading unless someone ticks "Keep a copy". Kept copies go to the private `receipt-photos` bucket, are recorded in `receipt_uploads`, and are served only to members of the same household.
+- Starter dinner photos ship in `public/starter-recipes/`. Saved meals link them as `/api/storage/public-objects/cartucopia/starter-recipes/*`, which redirects there; other public photo paths redirect to the `recipe-photos` bucket.
+- Pasted lists ("Paste a list" on Shop and Pantry, or text shared to the installed app) are parsed on the device: bullets and checkboxes are stripped, quantities read, duplicates combined, and rows that match an existing grocery or pantry item add to it instead of duplicating.
+- Recipe links (`POST /api/meals/import-link`) are fetched server-side with SSRF guards: http(s) on default ports only, private/internal addresses refused both in the URL and at DNS connect time, every redirect re-checked, 8s timeout, 2.5 MB cap. Reading order: schema.org Recipe JSON-LD, then TikTok/YouTube oEmbed or Open Graph caption read by Gemini. No social sign-in, video download, or transcription. The endpoint answers `complete`, `partial` or `unreadable`, and the app always opens an editable form with the link attached.
+- Imported recipe photos are copied into `recipe-photos` under `cartucopia/imported-recipes/`, never hot-linked; if copying fails, the original photo is offered only as a link. Saved meals keep `source` (url, platform, creator) for the "Recipe by @creator · View original" credit.
+- People can add their own photo to any meal they saved (`POST /api/meals/photo`): the phone shrinks it to a 1200px JPEG, the server checks the file bytes, and stores it under `cartucopia/meal-photos/` in `recipe-photos`. Meals without a photo show the course illustration.
+- The installed app (PWA) uses `public/manifest.webmanifest` and `public/sw.js`. Its share target is GET `/share?title&text&url`: a lone link opens the recipe link import on Meals, anything else opens the list review on Shop.
 - See `docs/household-sharing.md` and `docs/waste-stats-honesty.md` for the sharing model and how waste/savings stats must be counted.
+
+## Product
+
+The phone-first app opens on a savings home ("You've saved $"), with five bottom tabs (Home, Swipe, Pantry, Meals, Friends), a fridge-first swipe deck that adds only missing groceries on a match, savings goals, a shareable 9:16 recap card, optional confetti celebrations, a 3-screen intro, a setup flow (invite, store and budget, goal), 20 hideable starter dinners, and install-as-app support. It also includes pantry scanning and freshness tracking, meal suggestions and recipe-photo import, swipe-based grocery planning with store and budget estimates, receipt-scanned and manual grocery spending history, food-use and waste tracking, weekly recap cards, household-wide level progression, and shared kitchen data across separate accounts. Friends can share private meal posts, recipes, and challenges.
 
 ## Design rules
 
@@ -39,4 +56,5 @@ A household-first kitchen app: pantry tracking, meal planning, shared grocery li
 
 - `npm run dev` · `npm run build` · `npm run typecheck` · `npm test` · `npm run lint`
 - `npm run codegen` — after editing `lib/api/openapi.yaml`
-- `npm run db:generate` — after editing the Drizzle schema; writes a new SQL file to `supabase/migrations/`
+- `npm run db:generate` — after editing the Drizzle schema; writes a new SQL file to `supabase/migrations/`. RLS and storage buckets go in a hand-written migration beside it.
+- Tests use Node's built-in runner; runtime imports between `lib/` files must use the `.ts` extension. The recipe-link reader's tests use saved HTML in `lib/server/__fixtures__/`.

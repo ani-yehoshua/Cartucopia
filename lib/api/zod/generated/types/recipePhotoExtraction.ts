@@ -5,37 +5,37 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
-import type { RecipePhotoExtractionCategory } from './recipePhotoExtractionCategory';
-import type { RecipePhotoExtractionMissingFieldsItem } from './recipePhotoExtractionMissingFieldsItem';
+import type { RecipePhotoExtractionCategory } from "./recipePhotoExtractionCategory.ts";
+import type { RecipePhotoExtractionMissingFieldsItem } from "./recipePhotoExtractionMissingFieldsItem.ts";
 
 /**
  * Extracted fields that the user must review before saving. Missing fields are returned as empty values and listed in missingFields.
  */
 export interface RecipePhotoExtraction {
   /**
-     * @minLength 1
-     * @maxLength 120
-     */
+   * @minLength 1
+   * @maxLength 120
+   */
   title: string;
   category: RecipePhotoExtractionCategory;
   /** @maxLength 500 */
   description: string;
   /**
-     * @maxItems 80
-     * @items.minLength 1
-     * @items.maxLength 200
-     */
+   * @maxItems 80
+   * @items.minLength 1
+   * @items.maxLength 200
+   */
   ingredients: string[];
   /**
-     * @maxItems 80
-     * @items.minLength 1
-     * @items.maxLength 1000
-     */
+   * @maxItems 80
+   * @items.minLength 1
+   * @items.maxLength 1000
+   */
   instructions: string[];
   /**
-     * @minimum 1
-     * @maximum 600
-     */
+   * @minimum 1
+   * @maximum 600
+   */
   prepMinutes?: number;
   missingFields: RecipePhotoExtractionMissingFieldsItem[];
 }

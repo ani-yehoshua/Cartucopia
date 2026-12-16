@@ -20,6 +20,8 @@ export interface FreshnessItem {
   freshUntil?: string | null;
   freshnessEstimateSource?: FreshnessEstimateSource;
   estimatedCost?: number;
+  /** What the household actually paid, read from a receipt. */
+  paidPrice?: number;
   remainingFraction?: number;
   isHalfUsed?: boolean;
   isLeftover?: boolean;
@@ -32,6 +34,8 @@ export interface PurchasedItem {
   quantity: string;
   store: string;
   estimatedPrice: number;
+  /** What the receipt said this line cost. */
+  actualPrice?: number;
   iconKey: string;
 }
 
@@ -45,6 +49,20 @@ export interface PurchaseEvent {
   store?: string;
   source?: 'weekly-list' | 'manual' | 'receipt';
   note?: string;
+  /** Private household copy of the receipt, only when someone chose to keep it. */
+  receiptUploadId?: string;
+  isDemo?: boolean;
+}
+
+export interface CheaperSwapEvent {
+  id: string;
+  itemName: string;
+  swappedAt: string;
+  fromPrice: number;
+  toPrice: number;
+  store?: string;
+  isEstimate: boolean;
+  isDemo?: boolean;
 }
 
 export interface FoodUseEvent {
@@ -59,6 +77,7 @@ export interface FoodUseEvent {
   disposition?: 'used' | 'tossed';
   estimatedCost?: number;
   isLeftover?: boolean;
+  isDemo?: boolean;
 }
 
 export interface OverbuyAvoidedEvent {
@@ -66,6 +85,7 @@ export interface OverbuyAvoidedEvent {
   itemName: string;
   avoidedAt: string;
   estimatedCost: number;
+  isDemo?: boolean;
 }
 
 export interface MealMadeEvent {
@@ -77,6 +97,23 @@ export interface MealMadeEvent {
   prepMinutes: number;
   planDate: string;
   madeAt: string;
+  isDemo?: boolean;
+}
+
+export type SavingsPeriod = 'week' | 'month' | 'all-time';
+
+export interface SavingsBreakdown {
+  period: SavingsPeriod;
+  periodStart: string;
+  periodEnd: string;
+  totalSaved: number;
+  underBudgetSaved: number;
+  cheaperSwapSaved: number;
+  rescuedFoodValue: number;
+  wastedCost: number;
+  estimatedAmount: number;
+  purchaseCount: number;
+  hasActivity: boolean;
 }
 
 export interface CountedName {
@@ -284,10 +321,10 @@ export function buildWeeklyRecap(input: {
 }): WeeklyRecap {
   const weekStart = input.weekStart ?? mondayOf(localDateKey());
   const weekEnd = addDays(weekStart, 6);
-  const purchases = input.purchases.filter((event) => inWeek(event.purchasedAt.slice(0, 10), weekStart, weekEnd));
-  const foodUses = input.foodUses.filter((event) => inWeek(event.usedAt.slice(0, 10), weekStart, weekEnd));
-  const mealsMade = input.mealsMade.filter((event) => inWeek(event.madeAt.slice(0, 10), weekStart, weekEnd));
-  const overbuyAvoided = (input.overbuyAvoided ?? []).filter((event) => inWeek(event.avoidedAt.slice(0, 10), weekStart, weekEnd));
+  const purchases = input.purchases.filter((event) => !event.isDemo && inWeek(event.purchasedAt.slice(0, 10), weekStart, weekEnd));
+  const foodUses = input.foodUses.filter((event) => !event.isDemo && inWeek(event.usedAt.slice(0, 10), weekStart, weekEnd));
+  const mealsMade = input.mealsMade.filter((event) => !event.isDemo && inWeek(event.madeAt.slice(0, 10), weekStart, weekEnd));
+  const overbuyAvoided = (input.overbuyAvoided ?? []).filter((event) => !event.isDemo && inWeek(event.avoidedAt.slice(0, 10), weekStart, weekEnd));
 
   const actualSpend = purchases.reduce((sum, event) => sum + (event.actualTotal ?? 0), 0);
   const estimatedSpend = purchases.reduce((sum, event) => sum + (event.actualTotal === undefined ? event.estimatedTotal : 0), 0);
@@ -336,15 +373,95 @@ export function buildWasteStats(input: {
   mealsMade: MealMadeEvent[];
   today?: string;
 }): WasteStats {
-  const usedItems = input.foodUses.filter((event) => event.disposition !== 'tossed');
+  const foodUses = input.foodUses.filter((event) => !event.isDemo);
+  const overbuyAvoided = input.overbuyAvoided.filter((event) => !event.isDemo);
+  const usedItems = foodUses.filter((event) => event.disposition !== 'tossed');
   const rescuedItems = usedItems.filter((event) => event.freshnessAtUse === 'before');
-  const tossedItems = input.foodUses.filter((event) => event.disposition === 'tossed');
+  const tossedItems = foodUses.filter((event) => event.disposition === 'tossed');
   return {
-    moneySaved: input.overbuyAvoided.reduce((sum, event) => sum + event.estimatedCost, 0),
+    moneySaved: overbuyAvoided.reduce((sum, event) => sum + event.estimatedCost, 0),
     foodRescued: rescuedItems.length,
     wasteAvoided: rescuedItems.reduce((sum, event) => sum + (event.estimatedCost ?? 0), 0),
     wasteCost: tossedItems.reduce((sum, event) => sum + (event.estimatedCost ?? 0), 0),
     noWasteStreak: calculateNoWasteStreak(input, mondayOf(input.today ?? localDateKey())),
+  };
+}
+
+function periodStartFor(period: SavingsPeriod, today: string): string {
+  if (period === 'week') return mondayOf(today);
+  if (period === 'month') return `${today.slice(0, 7)}-01`;
+  return '0001-01-01';
+}
+
+export function calculateSavingsBreakdown(input: {
+  purchases: PurchaseEvent[];
+  foodUses: FoodUseEvent[];
+  cheaperSwaps: CheaperSwapEvent[];
+}, period: SavingsPeriod, today = localDateKey(), startDate?: string): SavingsBreakdown {
+  const periodStart = startDate && period === 'all-time' ? startDate : periodStartFor(period, today);
+  const periodEnd = today;
+  const purchases = input.purchases.filter((event) =>
+    !event.isDemo && inWeek(event.purchasedAt.slice(0, 10), periodStart, periodEnd),
+  );
+  const foodUses = input.foodUses.filter((event) =>
+    !event.isDemo && inWeek(event.usedAt.slice(0, 10), periodStart, periodEnd),
+  );
+  const cheaperSwaps = input.cheaperSwaps.filter((event) =>
+    !event.isDemo && inWeek(event.swappedAt.slice(0, 10), periodStart, periodEnd),
+  );
+  const weeklyPurchases = new Map<string, PurchaseEvent[]>();
+  for (const purchase of purchases) {
+    const week = mondayOf(purchase.purchasedAt.slice(0, 10));
+    const group = weeklyPurchases.get(week) ?? [];
+    group.push(purchase);
+    weeklyPurchases.set(week, group);
+  }
+
+  let rawUnderBudget = 0;
+  let estimatedUnderBudget = false;
+  for (const group of weeklyPurchases.values()) {
+    const latest = [...group].sort((a, b) => a.purchasedAt.localeCompare(b.purchasedAt)).at(-1);
+    const budget = latest?.weeklyBudget ?? 0;
+    const spent = group.reduce((sum, event) => sum + (event.actualTotal ?? event.estimatedTotal), 0);
+    if (spent <= budget) {
+      rawUnderBudget += budget - spent;
+      estimatedUnderBudget ||= group.some((event) => event.actualTotal === undefined);
+    }
+  }
+
+  const cheaperSwapSaved = cheaperSwaps.reduce((sum, event) =>
+    sum + Math.max(0, event.fromPrice - event.toPrice), 0,
+  );
+  const rescuedFoodValue = foodUses
+    .filter((event) => event.disposition !== 'tossed' && event.freshnessAtUse === 'before')
+    .reduce((sum, event) => sum + (event.estimatedCost ?? 0), 0);
+  const wastedCost = foodUses
+    .filter((event) => event.disposition === 'tossed')
+    .reduce((sum, event) => sum + (event.estimatedCost ?? 0), 0);
+
+  // Reserve food and swap savings before counting budget headroom so the same
+  // avoided purchase is not represented in multiple parts of the hero total.
+  const underBudgetSaved = Math.max(0, rawUnderBudget - cheaperSwapSaved - rescuedFoodValue);
+  const totalSaved = underBudgetSaved + cheaperSwapSaved + rescuedFoodValue;
+  const estimatedAmount =
+    (estimatedUnderBudget ? underBudgetSaved : 0) +
+    cheaperSwaps.filter((event) => event.isEstimate).reduce((sum, event) =>
+      sum + Math.max(0, event.fromPrice - event.toPrice), 0,
+    ) +
+    rescuedFoodValue;
+
+  return {
+    period,
+    periodStart,
+    periodEnd,
+    totalSaved,
+    underBudgetSaved,
+    cheaperSwapSaved,
+    rescuedFoodValue,
+    wastedCost,
+    estimatedAmount,
+    purchaseCount: purchases.length,
+    hasActivity: purchases.length + foodUses.length + cheaperSwaps.length > 0,
   };
 }
 
@@ -355,6 +472,7 @@ function calculateNoWasteStreak(
   const activeWeeks = new Set<string>();
   const wasteWeeks = new Set<string>();
   for (const event of input.foodUses) {
+    if (event.isDemo) continue;
     const week = mondayOf(event.usedAt.slice(0, 10));
     activeWeeks.add(week);
     if (event.disposition === 'tossed') wasteWeeks.add(week);

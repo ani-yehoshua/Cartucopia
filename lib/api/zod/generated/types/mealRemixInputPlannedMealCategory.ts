@@ -6,13 +6,13 @@
  * OpenAPI spec version: 0.1.0
  */
 
-export type MealRemixInputPlannedMealCategory = typeof MealRemixInputPlannedMealCategory[keyof typeof MealRemixInputPlannedMealCategory];
-
+export type MealRemixInputPlannedMealCategory =
+  (typeof MealRemixInputPlannedMealCategory)[keyof typeof MealRemixInputPlannedMealCategory];
 
 export const MealRemixInputPlannedMealCategory = {
-  breakfast: 'breakfast',
-  entree: 'entree',
-  soup: 'soup',
-  side: 'side',
-  snack: 'snack',
+  breakfast: "breakfast",
+  entree: "entree",
+  soup: "soup",
+  side: "side",
+  snack: "snack",
 } as const;

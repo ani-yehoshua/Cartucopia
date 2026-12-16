@@ -1,5 +1,4 @@
-import { TogetherRoute } from '@/components/kitchen/kitchen-app';
-
+// Rendered by KitchenShell in app/(kitchen)/layout.tsx.
 export default function Page() {
-  return <TogetherRoute />;
+  return null;
 }

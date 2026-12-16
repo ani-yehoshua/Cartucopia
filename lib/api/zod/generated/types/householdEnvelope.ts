@@ -5,7 +5,7 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
-import type { HouseholdSummary } from './householdSummary';
+import type { HouseholdSummary } from "./householdSummary.ts";
 
 export interface HouseholdEnvelope {
   household: HouseholdSummary | null;

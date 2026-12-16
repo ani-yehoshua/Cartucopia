@@ -5,18 +5,18 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
-import type { MealPhotoUploadInputContentType } from './mealPhotoUploadInputContentType';
+import type { MealPhotoUploadInputContentType } from "./mealPhotoUploadInputContentType.ts";
 
 export interface MealPhotoUploadInput {
   /**
-     * @minLength 1
-     * @maxLength 200
-     */
+   * @minLength 1
+   * @maxLength 200
+   */
   name: string;
   /**
-     * @minimum 1
-     * @maximum 8388608
-     */
+   * @minimum 1
+   * @maximum 8388608
+   */
   size: number;
   contentType: MealPhotoUploadInputContentType;
 }
