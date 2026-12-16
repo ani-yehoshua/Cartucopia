@@ -328,6 +328,12 @@ export const GetCurrentAuthUserResponse = zod.object({
 });
 
 /**
+ * Deletes the sign-in and everything that belongs only to this person. If other people share the household, it passes to the longest-standing remaining member and their kitchen stays; a household with no one left is deleted.
+ * @summary Permanently delete the signed-in account
+ */
+export const DeleteAccountResponse = zod.void();
+
+/**
  * @summary Get the current member's household
  */
 export const getHouseholdResponseHouseholdOneMemberCountMin = 1;

@@ -1,5 +1,7 @@
 'use client';
 
+import { PrivatePhoto } from "@/components/private-photo";
+import { webOrigin } from "@/lib/platform";
 import { useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -344,7 +346,7 @@ export default function FriendsPage({ meals, onSaveRecipe, inviteCode, currentUs
                 <input value={searchText} onChange={(event) => setSearchText(event.target.value)} placeholder="Find a friend by username" aria-label="Search friend by username" className="w-full rounded-full border border-border bg-background py-2.5 pl-10 pr-4 text-sm outline-none focus:border-primary" data-testid="input-search-friend" />
               </div>
               <Button kind="outline" testId="button-create-friend-invite" disabled={createInvite.isPending || !profile?.username} onClick={() => runAction(() => createInvite.mutate(undefined, {
-                onSuccess: (invite) => { setInviteLink(`${window.location.origin}/friends?inviteCode=${encodeURIComponent(invite.inviteCode)}`); setFeedback("A private invite link is ready to copy."); },
+                onSuccess: (invite) => { setInviteLink(`${webOrigin()}/friends?inviteCode=${encodeURIComponent(invite.inviteCode)}`); setFeedback("A private invite link is ready to copy."); },
                 onError: (error) => setErrorMessage(friendlyError(error)),
               }))}>{createInvite.isPending ? <LoaderCircle className="animate-spin" size={15} /> : <Plus size={15} />}Create invite</Button>
             </div>
@@ -419,7 +421,7 @@ export default function FriendsPage({ meals, onSaveRecipe, inviteCode, currentUs
                     <button type="button" aria-label={`Delete ${post.recipeName ?? "meal post"}`} disabled={deletePost.isPending} onClick={() => removeMealPost(post.id)} className="grid h-9 w-9 place-items-center rounded-full text-destructive hover:bg-error-soft disabled:opacity-50" data-testid={`button-delete-meal-post-${post.id}`}><Trash2 size={15} /></button>
                   </div>}
                 </div>
-                <img src={post.mediaUrl} alt={post.recipeName ? `${post.recipeName} shared meal` : "A meal shared by a friend"} className="max-h-[420px] w-full bg-muted object-cover" loading="lazy" data-testid={`img-meal-post-${post.id}`} />
+                <PrivatePhoto path={post.mediaUrl} alt={post.recipeName ? `${post.recipeName} shared meal` : "A meal shared by a friend"} className="max-h-[420px] w-full bg-muted object-cover" loading="lazy" data-testid={`img-meal-post-${post.id}`} />
                 {editingPostId === post.id ? <form onSubmit={(event) => { event.preventDefault(); savePostCaption(post.id); }} className="space-y-2 px-4 pt-3">
                   <label className="sr-only" htmlFor={`edit-caption-${post.id}`}>Edit meal caption</label>
                   <textarea id={`edit-caption-${post.id}`} value={editingCaption} onChange={(event) => setEditingCaption(event.target.value)} maxLength={500} rows={2} className="w-full resize-y rounded-xl border border-border bg-background px-3 py-2.5 text-sm outline-none focus:border-primary" data-testid={`input-edit-meal-caption-${post.id}`} />

@@ -7,7 +7,7 @@ export type MobileTabDestination = 'home' | 'swipe' | 'pantry' | 'meals' | 'frie
 
 export interface MobileBottomTabsProps {
   /** The currently visible primary destination. */
-  activeDestination: MobileTabDestination;
+  activeDestination: MobileTabDestination | null;
   /** Optional class names for positioning within a parent shell. */
   className?: string;
 }

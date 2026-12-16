@@ -1,12 +1,14 @@
 import "server-only";
 import { sql } from "drizzle-orm";
+import { headers } from "next/headers";
 import type { AuthUser } from "@/lib/api/zod";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { db, usersTable } from "@/lib/server/db";
 
-// Users whose `users` row is known to exist in this server instance, so we
-// don't upsert on every request.
-const knownUserIds = new Set<string>();
+// Users whose `users` row is known to be current in this server instance (by
+// email, which can change from the account page), so we don't upsert on every
+// request.
+const knownUsers = new Map<string, string | null>();
 
 function stringClaim(value: unknown): string | null {
     return typeof value === "string" && value.trim() ? value.trim() : null;
@@ -19,7 +21,10 @@ function stringClaim(value: unknown): string | null {
  */
 export async function getAuthUser(): Promise<AuthUser | null> {
     const supabase = await createSupabaseServerClient();
-    const { data, error } = await supabase.auth.getClaims();
+    // The App Store app sends its session as a bearer token; the website uses cookies.
+    // Either way getClaims verifies the token's signature before it is trusted.
+    const bearer = (await headers()).get("authorization")?.match(/^Bearer\s+(\S+)$/i)?.[1];
+    const { data, error } = await supabase.auth.getClaims(bearer);
     const claims = data?.claims;
     if (error || !claims?.sub) return null;
 
@@ -39,7 +44,7 @@ export async function getAuthUser(): Promise<AuthUser | null> {
             stringClaim(meta.avatar_url) ?? stringClaim(meta.picture),
     };
 
-    if (!knownUserIds.has(profile.id)) {
+    if (knownUsers.get(profile.id) !== profile.email) {
         await db
             .insert(usersTable)
             .values(profile)
@@ -55,7 +60,7 @@ export async function getAuthUser(): Promise<AuthUser | null> {
                     updatedAt: new Date(),
                 },
             });
-        knownUserIds.add(profile.id);
+        knownUsers.set(profile.id, profile.email);
     }
 
     return profile;

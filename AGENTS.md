@@ -23,6 +23,10 @@ A household-first kitchen app: pantry tracking, meal planning, shared grocery li
 - `lib/server/db/schema/` — Drizzle schema. `supabase/migrations/` — SQL migrations.
 - `lib/api/openapi.yaml` — the API contract. `npm run codegen` regenerates `lib/api/client` (React Query hooks) and `lib/api/zod` (server validators). Don't edit generated files by hand.
 - `app/globals.css` — theme tokens and the few custom classes. Tailwind v4 via `@tailwindcss/postcss`.
+- `app/privacy`, `app/support` — the website pages App Store Connect links to (`components/site-page.tsx`).
+- `native/` — the App Store app's entry (`main.tsx`), its Vite build (`vite.config.ts`), and the two swaps it makes: `@/lib/router` → wouter, `@/lib/supabase/client` → a phone-stored session. `native-bridges.ts` answers `navigator.vibrate`/`navigator.share` with native Haptics and Share; `ai-consent.tsx` asks before anything goes to Gemini.
+- `ios/` — the Capacitor Xcode project (iPhone only, portrait). `capacitor.config.ts` holds the bundle id `app.cartucopia`. `.github/workflows/ios-testflight.yml` builds and uploads it. See `docs/app-store.md`.
+- `lib/platform.ts` — the only place web and app differ at runtime (`isNativeApp`, `apiUrl`, `webOrigin`, `usePrivatePhoto`, AI consent). On the website every helper is a no-op.
 
 ## Architecture decisions
 
@@ -44,7 +48,11 @@ A household-first kitchen app: pantry tracking, meal planning, shared grocery li
 - Recipe links (`POST /api/meals/import-link`) are fetched server-side with SSRF guards: http(s) on default ports only, private/internal addresses refused both in the URL and at DNS connect time, every redirect re-checked, 8s timeout, 2.5 MB cap. Reading order: schema.org Recipe JSON-LD, then TikTok/YouTube oEmbed or Open Graph caption read by Gemini. No social sign-in, video download, or transcription. The endpoint answers `complete`, `partial` or `unreadable`, and the app always opens an editable form with the link attached.
 - Imported recipe photos are copied into `recipe-photos` under `cartucopia/imported-recipes/`, never hot-linked; if copying fails, the original photo is offered only as a link. Saved meals keep `source` (url, platform, creator) for the "Recipe by @creator · View original" credit.
 - People can add their own photo to any meal they saved (`POST /api/meals/photo`): the phone shrinks it to a 1200px JPEG, the server checks the file bytes, and stores it under `cartucopia/meal-photos/` in `recipe-photos`. Meals without a photo show the course illustration.
-- The installed app (PWA) uses `public/manifest.webmanifest` and `public/sw.js`. Its share target is GET `/share?title&text&url`: a lone link opens the recipe link import on Meals, anything else opens the list review on Shop.
+- The App Store app is Capacitor around the same components, built by Vite and shipped inside the app; it talks to the API on Vercel. It sends the Supabase session as `Authorization: Bearer`, which `getAuthUser` verifies with `getClaims(token)`; `proxy.ts` answers CORS only for `capacitor://localhost` and `https://localhost`. Private photos (friend posts, receipts) are fetched with the token into blob URLs (`components/private-photo.tsx`). Links people share or open from email always use the web address (`webOrigin()`).
+- The app is free with nothing to buy, so Apple's in-app purchase rules don't apply. Adding paid features later means following App Store guideline 3.1 (outside the US, an app can't link to or mention outside payment for digital features).
+- Account deletion (`DELETE /api/account`, Household → Account) is required by the App Store: it removes the sign-in and everything only that person owns. A shared household passes to the longest-standing member; the last member out deletes the household and its stored files.
+- Apple's reviewers sign in with `APP_REVIEW_EMAIL` and the fixed 10-digit `APP_REVIEW_CODE` (`/api/auth/review-sign-in`); with either unset the route answers 404 for everything.
+- The installed web app (PWA) uses `public/manifest.webmanifest` and `public/sw.js`. Its share target is GET `/share?title&text&url`: a lone link opens the recipe link import on Meals, anything else opens the list review on Shop.
 - See `docs/household-sharing.md` and `docs/waste-stats-honesty.md` for the sharing model and how waste/savings stats must be counted.
 
 ## Product
@@ -60,6 +68,7 @@ The phone-first app opens on a savings home ("You've saved $"), with five bottom
 
 - `npm run dev` · `npm run build` · `npm run typecheck` · `npm test` · `npm run lint`
 - `npm run codegen` — after editing `lib/api/openapi.yaml`
+- `npm run native:build` — the App Store app's screens into `native/dist`. `npm run ios:sync` builds them and copies them into `ios/`; run it after changing anything the app shows. `npm run native:dev` serves them locally.
 - `npm run db:generate` — after editing the Drizzle schema; writes a new SQL file to `supabase/migrations/`. RLS and storage buckets go in a hand-written migration beside it.
 - Tests use Node's built-in runner; runtime imports between `lib/` files must use the `.ts` extension. The recipe-link reader's tests use saved HTML in `lib/server/__fixtures__/`.
 

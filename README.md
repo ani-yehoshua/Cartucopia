@@ -44,6 +44,8 @@ If the Supabase project was created through the Vercel integration, Vercel alrea
 | `SUPABASE_SECRET_KEY` | Supabase → Settings → API keys (server only) |
 | `DATABASE_URL` | Supabase → Connect → **Transaction pooler** (port 6543) |
 | `GEMINI_API_KEY` | Google AI Studio |
+| `NEXT_PUBLIC_SUPPORT_EMAIL` | Your support address, shown on /support and /privacy |
+| `APP_REVIEW_EMAIL`, `APP_REVIEW_CODE` | Optional: Apple's review sign-in (see docs/app-store.md) |
 
 ### 3. Run it
 
@@ -55,6 +57,10 @@ npm run dev
 ### 4. Deploy
 
 Import the GitHub repo into Vercel (framework preset: Next.js), add the environment variables, and deploy.
+
+### 5. iPhone app
+
+The App Store app wraps the same screens with Capacitor (`native/`, `ios/`). `npm run ios:sync` builds it; GitHub Actions builds and uploads it to TestFlight. Setup, release steps, and what to enter in App Store Connect are in [docs/app-store.md](docs/app-store.md).
 
 ## Checks
 

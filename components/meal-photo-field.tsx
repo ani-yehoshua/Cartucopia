@@ -1,5 +1,6 @@
 'use client';
 
+import { apiUrl, isNativeApp } from '@/lib/platform';
 import { useRef, useState } from 'react';
 import { useUploadMealPhoto } from '@/lib/api/client';
 import { ImagePlus, LoaderCircle, X } from 'lucide-react';
@@ -7,8 +8,12 @@ import { ImagePlus, LoaderCircle, X } from 'lucide-react';
 const imageTypes = ['image/jpeg', 'image/png', 'image/webp'];
 const maxBase64Length = 4_500_000;
 
+const STARTER_PHOTO_PATH = '/api/storage/public-objects/cartucopia/starter-recipes/';
+
 export function mealPhotoSrc(imageUrl: string) {
-  return imageUrl;
+  // The App Store app ships the starter photos, so they show offline.
+  if (isNativeApp && imageUrl.startsWith(STARTER_PHOTO_PATH)) return `/starter-recipes/${imageUrl.slice(STARTER_PHOTO_PATH.length)}`;
+  return apiUrl(imageUrl);
 }
 
 /** Shrinks a chosen photo to a 1200px JPEG and returns its base64 bytes. */

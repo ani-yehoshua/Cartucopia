@@ -42,3 +42,6 @@ yarn-error.log*
 next-env.d.ts
 !.env.example
 /generated-artifacts/
+
+# App Store app build output (rebuilt by npm run ios:sync)
+/native/dist/

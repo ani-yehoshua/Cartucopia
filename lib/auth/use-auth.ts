@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import type { AuthUser } from "@/lib/api/client";
+import { getCurrentAuthUser, type AuthUser } from "@/lib/api/client";
 import { supabase } from "@/lib/supabase/client";
 
 export type { AuthUser };
@@ -29,11 +29,8 @@ export function useAuth(): AuthState {
         let cancelled = false;
         setIsLoading(true);
         setError(null);
-        fetch("/api/auth/user", { credentials: "include" })
-            .then((res) => {
-                if (!res.ok) throw new Error(`HTTP ${res.status}`);
-                return res.json() as Promise<{ user: AuthUser | null }>;
-            })
+        // Through the API client, so the App Store app adds its server address and token.
+        getCurrentAuthUser()
             .then((data) => {
                 if (!cancelled) {
                     setUser(data.user ?? null);

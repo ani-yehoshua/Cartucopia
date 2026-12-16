@@ -123,3 +123,18 @@ export async function savePublicPhoto(
 export function publicPhotoUrl(objectPath: string): string {
     return bucket(PUBLIC_PHOTO_BUCKET).getPublicUrl(objectPath).data.publicUrl;
 }
+
+// Account deletion
+
+/** Removes files from a bucket; missing files are ignored. */
+export async function removeStoredFiles(
+    bucketName: string,
+    objectPaths: string[],
+): Promise<void> {
+    for (let i = 0; i < objectPaths.length; i += 100) {
+        const { error } = await bucket(bucketName).remove(
+            objectPaths.slice(i, i + 100),
+        );
+        if (error) throw error;
+    }
+}

@@ -1,5 +1,6 @@
 'use client';
 
+import { mealPhotoSrc } from '@/components/meal-photo-field';
 import { useEffect, useState } from 'react';
 import { useImportRecipeLink } from '@/lib/api/client';
 import type { RecipeLinkImport } from '@/lib/api/client';
@@ -143,7 +144,7 @@ export function RecipeLinkImportFlow({ initialUrl = '', onClose, onSave }: {
       <a href={result.sourceUrl} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 rounded-2xl bg-muted px-3 py-2 text-[11px] font-semibold text-sunset-ocean" data-testid="link-recipe-link-source">
         <ExternalLink size={13}/><span className="truncate">{creditLine(result)}</span>
       </a>
-      {result.imageUrl ? <img src={result.imageUrl} alt="" className="h-32 w-full rounded-2xl object-cover" data-testid="img-recipe-link-photo"/> : result.imageSourceUrl ? <a href={result.imageSourceUrl} target="_blank" rel="noopener noreferrer" className="block text-[10px] text-muted-foreground underline underline-offset-2" data-testid="link-recipe-link-photo">See the original photo</a> : null}
+      {result.imageUrl ? <img src={mealPhotoSrc(result.imageUrl)} alt="" className="h-32 w-full rounded-2xl object-cover" data-testid="img-recipe-link-photo"/> : result.imageSourceUrl ? <a href={result.imageSourceUrl} target="_blank" rel="noopener noreferrer" className="block text-[10px] text-muted-foreground underline underline-offset-2" data-testid="link-recipe-link-photo">See the original photo</a> : null}
       <div className="grid gap-3 sm:grid-cols-[1fr_150px]">
         <label className="block text-[11px] font-bold text-foreground">Recipe name
           <input {...field('title')} onInput={() => setTitleError('')} maxLength={120} className="field mt-1.5 bg-card" placeholder="A name for this one" data-testid="input-link-recipe-title"/>

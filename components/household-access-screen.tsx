@@ -1,5 +1,6 @@
 'use client';
 
+import { apiUrl, webOrigin } from '@/lib/platform';
 import { useId, useState, type FormEvent, type ReactNode } from 'react';
 import type {
   AuthUser,
@@ -205,6 +206,21 @@ function ActionButton({
   );
 }
 
+
+/** App Review's demo account: a fixed 10-digit code the server checks (see lib/server/routes/review-sign-in.ts). */
+async function reviewSignIn(email: string, code: string): Promise<boolean> {
+  try {
+    const response = await fetch(apiUrl('/api/auth/review-sign-in'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, code }) });
+    if (!response.ok) return false;
+    const { tokenHash } = await response.json() as { tokenHash?: string };
+    if (!tokenHash) return false;
+    const { error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type: 'email' });
+    return !error;
+  } catch {
+    return false;
+  }
+}
+
 function EmailCodeSignIn({ onCancel }: { onCancel: () => void }) {
   const emailId = useId();
   const codeId = useId();
@@ -229,7 +245,7 @@ function EmailCodeSignIn({ onCancel }: { onCancel: () => void }) {
       email: trimmed,
       options: {
         shouldCreateUser: true,
-        emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(window.location.pathname + window.location.search)}`,
+        emailRedirectTo: `${webOrigin()}/auth/callback?next=${encodeURIComponent(window.location.pathname + window.location.search)}`,
       },
     });
     setPending(false);
@@ -256,6 +272,7 @@ function EmailCodeSignIn({ onCancel }: { onCancel: () => void }) {
       token,
       type: 'email',
     });
+    if (verifyError && token.length === 10 && await reviewSignIn(email.trim(), token)) { setPending(false); return; }
     setPending(false);
     if (verifyError) {
       setError('That code is invalid or expired. Request a new one.');

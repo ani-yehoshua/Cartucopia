@@ -1,5 +1,6 @@
 'use client';
 
+import { PrivatePhoto } from '@/components/private-photo';
 import { useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import type { PurchaseEvent } from '@/lib/food-history';
@@ -212,7 +213,7 @@ export default function SpendingPage({ purchases, currentBudget, usualStore, onS
       {viewingReceipt?.receiptUploadId && <BottomSheet title={`${storeLabel(viewingReceipt)} · ${labelDate(viewingReceipt.purchasedAt)}`} onClose={() => setViewingReceipt(null)}>
         {receiptImageFailed
           ? <p className="rounded-2xl bg-sunset-error-soft px-4 py-3 text-[12px]" data-testid="text-receipt-image-error">We couldn’t open this receipt copy just now. The prices from it are still saved.</p>
-          : <img src={receiptPhotoUrl(viewingReceipt.receiptUploadId)} alt={`Receipt from ${storeLabel(viewingReceipt)}`} onError={() => setReceiptImageFailed(true)} className="w-full rounded-2xl border border-border bg-muted object-contain" data-testid="img-kept-receipt"/>}
+          : <PrivatePhoto path={receiptPhotoUrl(viewingReceipt.receiptUploadId)} alt={`Receipt from ${storeLabel(viewingReceipt)}`} onError={() => setReceiptImageFailed(true)} className="w-full rounded-2xl border border-border bg-muted object-contain" data-testid="img-kept-receipt"/>}
         <p className="mt-3 flex items-center gap-1.5 text-[10px] text-muted-foreground"><Lock size={11}/> Private to your household.</p>
       </BottomSheet>}
     </div>

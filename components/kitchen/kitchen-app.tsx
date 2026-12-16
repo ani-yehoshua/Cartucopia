@@ -1,5 +1,6 @@
 'use client';
 
+import { webOrigin } from '@/lib/platform';
 import { MealPhotoField, mealPhotoSrc } from '@/components/meal-photo-field';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -55,6 +56,7 @@ import { MealCategoryArt } from '@/components/meal-category-art';
 import WeeklyMatchPage from '@/components/weekly-match-page';
 import FriendsPage from '@/components/kitchen/friends-page';
 import SpendingPage from '@/components/kitchen/spending-page';
+import AccountPage from '@/components/kitchen/account-page';
 import { ReceiptScanFlow, type ReceiptScanFlowHandle } from '@/components/receipt-scan-flow';
 import { applyReceipt, receiptPriceFor, type PriceHistoryEntry, type ReceiptReview } from '@/lib/receipt-matching';
 import { acceptDecision, isLoggableSwap, swapToCheaper } from '@/lib/grocery-swaps';
@@ -63,7 +65,7 @@ import {
   Apple, ArrowDown, ClipboardList, Link2, ArrowLeft, ArrowRight, Camera, Carrot, Check, CheckCircle2, CircleAlert,
   CalendarDays, ChefHat, ChevronDown, CircleDollarSign, Clock3, Coffee, Egg, Fish,
   Copy, Heart, Home, Leaf, ListChecks, LogOut, Milk, Pencil, Plus, Search, ShoppingBasket,
-  ShoppingCart, Soup, Sparkles, Trash2, Upload, UsersRound, Wheat, X, RotateCw, ReceiptText
+  ShoppingCart, Soup, Sparkles, Trash2, Upload, UserRound, UsersRound, Wheat, X, RotateCw, ReceiptText
 } from 'lucide-react';
 import type { MealRemixSuggestion } from '@/lib/api/client';
 
@@ -515,6 +517,7 @@ function HouseholdBar({
       <div className="flex flex-wrap gap-2">
         <button onClick={onCreateInvite} disabled={invitePending} className="inline-flex h-9 items-center justify-center gap-1.5 rounded-full bg-primary px-3.5 text-[11px] font-semibold text-foreground transition hover:-translate-y-0.5 disabled:opacity-55" data-testid="button-create-household-invite"><Plus size={14}/>{invitePending?'Creating invite…':'Invite someone'}</button>
         <button onClick={onSignOut} className="inline-flex h-9 items-center justify-center gap-1.5 rounded-full border border-border bg-card/80 px-3.5 text-[11px] font-semibold text-foreground hover:bg-primary" data-testid="button-household-sign-out"><LogOut size={13}/>Sign out</button>
+        <Link href="/account" className="inline-flex h-9 items-center justify-center gap-1.5 rounded-full border border-border bg-card/80 px-3.5 text-[11px] font-semibold text-foreground hover:bg-primary" data-testid="link-household-account"><UserRound size={13}/>Account</Link>
       </div>
     </div>
     {inviteUrl && <div className="mt-3 grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
@@ -553,7 +556,7 @@ function AppShell({ children, ...householdBarProps }: { children: ReactNode } & 
     { href: '/spending', label: 'Spending', icon: <ReceiptText size={17} /> },
     { href: '/recap', label: 'Your recap', icon: <Sparkles size={17} /> },
   ];
-  const activeDestination = path === '/together' ? 'swipe' : path === '/pantry' ? 'pantry' : path === '/meals' ? 'meals' : path === '/friends' ? 'friends' : 'home';
+  const activeDestination = path === '/account' ? null : path === '/together' ? 'swipe' : path === '/pantry' ? 'pantry' : path === '/meals' ? 'meals' : path === '/friends' ? 'friends' : 'home';
   return <div className="min-h-[100dvh] text-foreground">
     <div className="grain" />
     <aside className="fixed inset-y-0 left-0 z-20 hidden w-[248px] flex-col bg-sidebar px-5 py-7 text-sidebar-foreground md:flex">
@@ -1972,7 +1975,7 @@ export function KitchenShell(){
     setInviteError('');setInviteUrl('');setCopiedInvite(false);
     createInviteMutation.mutate(undefined,{
       onSuccess:invite=>{
-        const url=new URL(`${window.location.origin}/`);
+        const url=new URL(`${webOrigin()}/`);
         url.searchParams.set('invite',invite.inviteCode);
         setInviteUrl(url.toString());setInviteExpiresAt(invite.expiresAt);
       },
@@ -2067,6 +2070,7 @@ export function KitchenShell(){
     <Route path="/friends"><FriendsPage currentUserId={auth.user!.id} meals={data.meals} inviteCode={new URLSearchParams(window.location.search).get('inviteCode')} onSaveRecipe={recipe=>{const copy:Meal={...recipe,id:crypto.randomUUID(),category:recipe.category as MealCategory};updateAppData({...data,meals:[...data.meals,copy]});}}/></Route>
     <Route path="/share"><ShareTargetPage/></Route>
     <Route path="/recap"><RecapPage summary={recap}/></Route>
+    <Route path="/account"><AccountPage user={auth.user!} household={household} onSignOut={auth.logout}/></Route>
     <Route component={NotFound}/>
   </Switch>
   {showSetup&&<HouseholdSetupSteps householdName={household.name} memberCount={household.memberCount} inviteUrl={inviteUrl} invitePending={createInviteMutation.isPending} inviteError={inviteError} onCreateInvite={createHouseholdInvite} store={data.prefs.store} weeklyBudget={data.prefs.weeklyBudget} onSavePrefs={prefs=>updateAppData({...dataRef.current,prefs:{...dataRef.current.prefs,...prefs}})} onSaveGoal={goal=>{const current=dataRef.current;if(current.savingsGoals.length>=3)return;updateAppData({...current,savingsGoals:[...current.savingsGoals,{id:crypto.randomUUID(),name:goal.name,emoji:goal.emoji,targetAmount:goal.targetAmount,createdAt:new Date().toISOString(),isActive:!current.savingsGoals.some(item=>item.isActive),includeTargetOnRecap:false}]});}} onFinish={finishSetup}/>}

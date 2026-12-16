@@ -17,6 +17,10 @@ const DEFAULT_JSON_ACCEPT = "application/json, application/problem+json";
 
 let _baseUrl: string | null = null;
 let _authTokenGetter: AuthTokenGetter | null = null;
+let _requestGate: RequestGate | null = null;
+
+/** Runs before a request is sent; throw to stop it (nothing leaves the device). */
+export type RequestGate = (path: string, method: string) => Promise<void> | void;
 
 /**
  * Set a base URL that is prepended to every relative request URL
@@ -42,6 +46,15 @@ export function setBaseUrl(url: string | null): void {
  */
 export function setAuthTokenGetter(getter: AuthTokenGetter | null): void {
   _authTokenGetter = getter;
+}
+
+/**
+ * Register a check that runs before every request is sent. The App Store app
+ * uses it to ask before a photo or text goes to the AI reader for the first time.
+ * Pass `null` to clear it.
+ */
+export function setRequestGate(gate: RequestGate | null): void {
+  _requestGate = gate;
 }
 
 function isRequest(input: RequestInfo | URL): input is Request {
@@ -326,10 +339,14 @@ export async function customFetch<T = unknown>(
   input: RequestInfo | URL,
   options: CustomFetchOptions = {},
 ): Promise<T> {
-  input = applyBaseUrl(input);
   const { responseType = "auto", headers: headersInit, ...init } = options;
 
   const method = resolveMethod(input, init.method);
+  if (_requestGate) {
+    const raw = resolveUrl(input);
+    await _requestGate(raw.startsWith("/") ? raw.split("?")[0] : new URL(raw).pathname, method);
+  }
+  input = applyBaseUrl(input);
 
   if (init.body != null && (method === "GET" || method === "HEAD")) {
     throw new TypeError(`customFetch: ${method} requests cannot have a body.`);

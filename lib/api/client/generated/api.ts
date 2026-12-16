@@ -1181,6 +1181,94 @@ export function useGetCurrentAuthUser<
   return withQueryKey(query, queryOptions.queryKey);
 }
 
+export const getDeleteAccountUrl = () => {
+  return `/api/account`;
+};
+
+/**
+ * Deletes the sign-in and everything that belongs only to this person. If other people share the household, it passes to the longest-standing remaining member and their kitchen stays; a household with no one left is deleted.
+ * @summary Permanently delete the signed-in account
+ */
+export const deleteAccount = async (
+  options?: Parameters<typeof customFetch>[1],
+): Promise<void> => {
+  return customFetch<void>(getDeleteAccountUrl(), {
+    ...options,
+    method: "DELETE",
+  });
+};
+
+export const getDeleteAccountMutationKey = () => ["deleteAccount"] as const;
+
+export const getDeleteAccountMutationOptions = <
+  TError = ErrorType<ApiError>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteAccount>>,
+    TError,
+    void,
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof deleteAccount>>,
+  TError,
+  void,
+  TContext
+> => {
+  const mutationKey = getDeleteAccountMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof deleteAccount>>,
+    void
+  > = () => {
+    return deleteAccount(requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type DeleteAccountMutationResult = NonNullable<
+  Awaited<ReturnType<typeof deleteAccount>>
+>;
+
+export type DeleteAccountMutationError = ErrorType<ApiError>;
+
+/**
+ * Deletes the sign-in and everything that belongs only to this person. If other people share the household, it passes to the longest-standing remaining member and their kitchen stays; a household with no one left is deleted.
+ * @summary Permanently delete the signed-in account
+ */
+export const useDeleteAccount = <
+  TError = ErrorType<ApiError>,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof deleteAccount>>,
+      TError,
+      void,
+      TContext
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof deleteAccount>>,
+  TError,
+  void,
+  TContext
+> => {
+  return useMutation(getDeleteAccountMutationOptions(options), queryClient);
+};
+
 export const getGetHouseholdUrl = () => {
   return `/api/household`;
 };

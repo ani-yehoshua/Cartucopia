@@ -278,6 +278,27 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/AuthUserEnvelope"
+  /account:
+    delete:
+      tags: [Auth]
+      operationId: deleteAccount
+      summary: Permanently delete the signed-in account
+      description: Deletes the sign-in and everything that belongs only to this person. If other people share the household, it passes to the longest-standing remaining member and their kitchen stays; a household with no one left is deleted.
+      responses:
+        "204":
+          description: Account deleted
+        "401":
+          description: Not signed in
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "500":
+          description: The account could not be deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
   /household:
     get:
       tags: [household]
