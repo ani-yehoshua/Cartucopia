@@ -12,42 +12,55 @@ Cartucopia is a playful, household-first kitchen app for planning meals, shoppin
 
 ## Stack
 
-- Node.js 24, TypeScript, and pnpm workspaces
-- React and Vite web app
-- Express API and PostgreSQL with Drizzle ORM
+- Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4
+- Supabase: Auth (email sign-in codes), Postgres (via Drizzle ORM), Storage (meal photos)
+- Google Gemini for photo reading and meal ideas
+- Deployed on Vercel
 
-## Run in Replit
+## Setup
 
-1. Import this repository into Replit.
-2. Add a PostgreSQL database and set `DATABASE_URL` using Replit Secrets.
-3. Configure Replit’s Gemini integration for AI-powered pantry scans, meal suggestions, and recipe import. The app reads `AI_INTEGRATIONS_GEMINI_API_KEY` and `AI_INTEGRATIONS_GEMINI_BASE_URL`.
-4. Create an Object Storage bucket and configure `PUBLIC_OBJECT_SEARCH_PATHS` and `PRIVATE_OBJECT_DIR` for uploaded photos.
-5. Install dependencies and start the configured API Server and web workflows:
+### 1. Supabase
 
-   ```sh
-   pnpm install
-   pnpm --filter @workspace/api-server run dev
-   pnpm --filter @workspace/pantry-pal run dev
-   ```
+1. Create a Supabase project.
+2. Run the two files in `supabase/migrations/` in order (SQL editor, or `supabase db push` with the Supabase CLI). They create the tables, turn on RLS, and create the private `meal-photos` bucket.
+3. **Authentication → Email:** keep email sign-in on. To get a typeable code, edit the **Magic Link** email template to include `{{ .Token }}` (the link in the default template also works: it lands on `/auth/callback`).
+4. **Authentication → URL Configuration:** set the Site URL to your production domain and add `http://localhost:3000/**` and your Vercel preview domain to the redirect URLs.
 
-   Run the two commands in separate terminals if starting them manually. The API uses port `8080`; the web app uses port `25193`.
+### 2. Environment variables
 
-Replit supplies `REPL_ID` for the app’s Replit OpenID Connect sign-in. Running the app outside Replit requires a compatible OIDC setup and matching callback configuration. The web workflow also supplies `PORT` and `BASE_PATH`; set those when running the web build directly.
+Copy `.env.example` to `.env.local` and fill it in. Add the same variables in the Vercel project settings.
 
-## Database and checks
+If the Supabase project was created through the Vercel integration, Vercel already has `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` and `POSTGRES_URL`. The app accepts those names as stand-ins for the publishable key, secret key and `DATABASE_URL`, so only `GEMINI_API_KEY` needs adding. Run `vercel env pull .env.local` to get them locally.
 
-For a new **development** database, apply the current schema with:
+| Variable | Where to find it |
+| --- | --- |
+| `NEXT_PUBLIC_SUPABASE_URL` | Supabase → Settings → API |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Supabase → Settings → API keys |
+| `SUPABASE_SECRET_KEY` | Supabase → Settings → API keys (server only) |
+| `DATABASE_URL` | Supabase → Connect → **Transaction pooler** (port 6543) |
+| `GEMINI_API_KEY` | Google AI Studio |
 
-```sh
-pnpm --filter @workspace/db run push
-```
-
-Do not run this against production. Check the workspace with:
+### 3. Run it
 
 ```sh
-pnpm run typecheck
+npm install
+npm run dev
 ```
 
-## Handoff notes
+### 4. Deploy
 
-This repository contains the app source, not Replit’s secret values, database contents, Object Storage files, or deployment configuration. Set up those resources separately in Josh’s Replit before running or publishing the app. Never commit secret values or a local `.env` file.
+Import the GitHub repo into Vercel (framework preset: Next.js), add the environment variables, and deploy.
+
+## Checks
+
+```sh
+npm run typecheck
+npm test
+npm run build
+```
+
+## Notes
+
+- Changing the API: edit `lib/api/openapi.yaml`, then `npm run codegen`.
+- Changing the database: edit `lib/server/db/schema/`, then `npm run db:generate` and apply the new file in `supabase/migrations/`.
+- Never commit `.env.local` or other secret values.
