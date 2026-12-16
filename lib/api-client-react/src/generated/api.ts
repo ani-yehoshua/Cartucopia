@@ -52,6 +52,8 @@ import type {
   JoinHouseholdInput,
   LogoutBrowserSessionParams,
   LogoutSuccess,
+  MealPhoto,
+  MealPhotoInput,
   MealPhotoUpload,
   MealPhotoUploadInput,
   MealPost,
@@ -71,6 +73,8 @@ import type {
   PlaceDinnerMatchInput,
   ReceiptPhotoInput,
   ReceiptScanResult,
+  RecipeLinkImport,
+  RecipeLinkInput,
   RecipePhotoExtraction,
   RecipePhotoInput,
   RecipeShare,
@@ -536,6 +540,158 @@ export const useExtractRecipePhoto = <TError = ErrorType<ApiError>,
       return useMutation(getExtractRecipePhotoMutationOptions(options), queryClient);
     }
 
+export const getUploadMealPhotoUrl = () => {
+
+
+
+
+  return `/api/meals/photo`
+}
+
+/**
+ * Stores a small JPEG, PNG or WebP photo in App Storage and returns the path to show on the meal card.
+ * @summary Save a photo for a household meal
+ */
+export const uploadMealPhoto = async (mealPhotoInput: MealPhotoInput, options?: Parameters<typeof customFetch>[1]): Promise<MealPhoto> => {
+
+  return customFetch<MealPhoto>(getUploadMealPhotoUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(mealPhotoInput)
+  }
+);}
+
+
+
+
+
+export const getUploadMealPhotoMutationKey = () => ['uploadMealPhoto'] as const;
+
+export const getUploadMealPhotoMutationOptions = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof uploadMealPhoto>>, TError,UploadMealPhotoMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof uploadMealPhoto>>, TError,UploadMealPhotoMutationVariables, TContext> => {
+
+const mutationKey = getUploadMealPhotoMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof uploadMealPhoto>>, UploadMealPhotoMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  uploadMealPhoto(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UploadMealPhotoMutationResult = NonNullable<Awaited<ReturnType<typeof uploadMealPhoto>>>
+    export type UploadMealPhotoMutationBody = BodyType<MealPhotoInput>
+    export type UploadMealPhotoMutationError = ErrorType<ApiError>
+    export type UploadMealPhotoMutationVariables = {data: BodyType<MealPhotoInput>}
+
+    /**
+ * Stores a small JPEG, PNG or WebP photo in App Storage and returns the path to show on the meal card.
+ * @summary Save a photo for a household meal
+ */
+export const useUploadMealPhoto = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof uploadMealPhoto>>, TError,UploadMealPhotoMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof uploadMealPhoto>>,
+        TError,
+        UploadMealPhotoMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUploadMealPhotoMutationOptions(options), queryClient);
+    }
+
+export const getImportRecipeLinkUrl = () => {
+
+
+
+
+  return `/api/meals/import-link`
+}
+
+/**
+ * Reads schema.org Recipe data when present, otherwise the post caption or description. Never signs in to social platforms or downloads videos. Always returns the link so the person can finish the recipe by hand.
+ * @summary Read a recipe from a public recipe page or social video link
+ */
+export const importRecipeLink = async (recipeLinkInput: RecipeLinkInput, options?: Parameters<typeof customFetch>[1]): Promise<RecipeLinkImport> => {
+
+  return customFetch<RecipeLinkImport>(getImportRecipeLinkUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(recipeLinkInput)
+  }
+);}
+
+
+
+
+
+export const getImportRecipeLinkMutationKey = () => ['importRecipeLink'] as const;
+
+export const getImportRecipeLinkMutationOptions = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof importRecipeLink>>, TError,ImportRecipeLinkMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof importRecipeLink>>, TError,ImportRecipeLinkMutationVariables, TContext> => {
+
+const mutationKey = getImportRecipeLinkMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof importRecipeLink>>, ImportRecipeLinkMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  importRecipeLink(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ImportRecipeLinkMutationResult = NonNullable<Awaited<ReturnType<typeof importRecipeLink>>>
+    export type ImportRecipeLinkMutationBody = BodyType<RecipeLinkInput>
+    export type ImportRecipeLinkMutationError = ErrorType<ApiError>
+    export type ImportRecipeLinkMutationVariables = {data: BodyType<RecipeLinkInput>}
+
+    /**
+ * Reads schema.org Recipe data when present, otherwise the post caption or description. Never signs in to social platforms or downloads videos. Always returns the link so the person can finish the recipe by hand.
+ * @summary Read a recipe from a public recipe page or social video link
+ */
+export const useImportRecipeLink = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof importRecipeLink>>, TError,ImportRecipeLinkMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof importRecipeLink>>,
+        TError,
+        ImportRecipeLinkMutationVariables,
+        TContext
+      > => {
+      return useMutation(getImportRecipeLinkMutationOptions(options), queryClient);
+    }
+
 export const getScanReceiptPhotoUrl = () => {
 
 
@@ -545,8 +701,8 @@ export const getScanReceiptPhotoUrl = () => {
 }
 
 /**
- * Extracts receipt details for user review; uploaded photo bytes are not retained.
- * @summary Read store, date, and total from a receipt photo
+ * Extracts receipt details for user review; uploaded photo bytes are not retained by this endpoint.
+ * @summary Read store, date, line items, and totals from a receipt photo
  */
 export const scanReceiptPhoto = async (receiptPhotoInput: ReceiptPhotoInput, options?: Parameters<typeof customFetch>[1]): Promise<ReceiptScanResult> => {
 
@@ -598,8 +754,8 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type ScanReceiptPhotoMutationVariables = {data: BodyType<ReceiptPhotoInput>}
 
     /**
- * Extracts receipt details for user review; uploaded photo bytes are not retained.
- * @summary Read store, date, and total from a receipt photo
+ * Extracts receipt details for user review; uploaded photo bytes are not retained by this endpoint.
+ * @summary Read store, date, line items, and totals from a receipt photo
  */
 export const useScanReceiptPhoto = <TError = ErrorType<ApiError>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof scanReceiptPhoto>>, TError,ScanReceiptPhotoMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
@@ -2659,6 +2815,179 @@ export const useAcceptFriendInvite = <TError = ErrorType<unknown>,
       > => {
       return useMutation(getAcceptFriendInviteMutationOptions(options), queryClient);
     }
+
+export const getRequestReceiptPhotoUploadUrl = () => {
+
+
+
+
+  return `/api/receipts/uploads`
+}
+
+/**
+ * @summary Request a private upload URL for a receipt copy the household chose to keep
+ */
+export const requestReceiptPhotoUpload = async (mealPhotoUploadInput: MealPhotoUploadInput, options?: Parameters<typeof customFetch>[1]): Promise<MealPhotoUpload> => {
+
+  return customFetch<MealPhotoUpload>(getRequestReceiptPhotoUploadUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(mealPhotoUploadInput)
+  }
+);}
+
+
+
+
+
+export const getRequestReceiptPhotoUploadMutationKey = () => ['requestReceiptPhotoUpload'] as const;
+
+export const getRequestReceiptPhotoUploadMutationOptions = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof requestReceiptPhotoUpload>>, TError,RequestReceiptPhotoUploadMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof requestReceiptPhotoUpload>>, TError,RequestReceiptPhotoUploadMutationVariables, TContext> => {
+
+const mutationKey = getRequestReceiptPhotoUploadMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof requestReceiptPhotoUpload>>, RequestReceiptPhotoUploadMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  requestReceiptPhotoUpload(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RequestReceiptPhotoUploadMutationResult = NonNullable<Awaited<ReturnType<typeof requestReceiptPhotoUpload>>>
+    export type RequestReceiptPhotoUploadMutationBody = BodyType<MealPhotoUploadInput>
+    export type RequestReceiptPhotoUploadMutationError = ErrorType<ApiError>
+    export type RequestReceiptPhotoUploadMutationVariables = {data: BodyType<MealPhotoUploadInput>}
+
+    /** @summary Request a private upload URL for a receipt copy the household chose to keep */
+export const useRequestReceiptPhotoUpload = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof requestReceiptPhotoUpload>>, TError,RequestReceiptPhotoUploadMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof requestReceiptPhotoUpload>>,
+        TError,
+        RequestReceiptPhotoUploadMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRequestReceiptPhotoUploadMutationOptions(options), queryClient);
+    }
+
+export const getGetReceiptPhotoUrl = (uploadId: string,) => {
+
+
+
+
+  return `/api/receipts/uploads/${uploadId}/photo`
+}
+
+/**
+ * @summary Stream a kept receipt copy to members of the household that saved it
+ */
+export const getReceiptPhoto = async (uploadId: string, options?: Parameters<typeof customFetch>[1]): Promise<Blob> => {
+
+  return customFetch<Blob>(getGetReceiptPhotoUrl(uploadId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetReceiptPhotoQueryKey = (uploadId: string,) => {
+    return [
+    `/api/receipts/uploads/${uploadId}/photo`
+    ] as const;
+    }
+
+
+export const getGetReceiptPhotoQueryOptions = <TData = Awaited<ReturnType<typeof getReceiptPhoto>>, TError = ErrorType<ApiError>>(uploadId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReceiptPhoto>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetReceiptPhotoQueryKey(uploadId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getReceiptPhoto>>> = ({ signal }) => getReceiptPhoto(uploadId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: uploadId !== null && uploadId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getReceiptPhoto>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetReceiptPhotoQueryResult = NonNullable<Awaited<ReturnType<typeof getReceiptPhoto>>>
+export type GetReceiptPhotoQueryError = ErrorType<ApiError>
+
+
+/** @summary Stream a kept receipt copy to members of the household that saved it */
+export function useGetReceiptPhoto<TData = Awaited<ReturnType<typeof getReceiptPhoto>>, TError = ErrorType<ApiError>>(
+ uploadId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReceiptPhoto>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getReceiptPhoto>>,
+          TError,
+          Awaited<ReturnType<typeof getReceiptPhoto>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Stream a kept receipt copy to members of the household that saved it */
+export function useGetReceiptPhoto<TData = Awaited<ReturnType<typeof getReceiptPhoto>>, TError = ErrorType<ApiError>>(
+ uploadId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReceiptPhoto>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getReceiptPhoto>>,
+          TError,
+          Awaited<ReturnType<typeof getReceiptPhoto>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Stream a kept receipt copy to members of the household that saved it */
+export function useGetReceiptPhoto<TData = Awaited<ReturnType<typeof getReceiptPhoto>>, TError = ErrorType<ApiError>>(
+ uploadId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReceiptPhoto>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Stream a kept receipt copy to members of the household that saved it */
+export function useGetReceiptPhoto<TData = Awaited<ReturnType<typeof getReceiptPhoto>>, TError = ErrorType<ApiError>>(
+ uploadId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReceiptPhoto>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetReceiptPhotoQueryOptions(uploadId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getRequestMealPhotoUploadUrl = () => {
 

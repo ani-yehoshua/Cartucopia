@@ -5,6 +5,7 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { ReceiptLineItem } from './receiptLineItem';
 import type { ReceiptScanResultMissingFieldsItem } from './receiptScanResultMissingFieldsItem';
 
 /**
@@ -23,5 +24,12 @@ export interface ReceiptScanResult {
      * @nullable
      */
   total: number | null;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  subtotal: number | null;
+  /** @maxItems 80 */
+  items: ReceiptLineItem[];
   missingFields: ReceiptScanResultMissingFieldsItem[];
 }

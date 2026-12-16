@@ -108,3 +108,5 @@ Thumbs.db
 .env.*
 !.env.example
 *.pem
+
+/generated-artifacts/

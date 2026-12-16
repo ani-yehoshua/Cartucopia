@@ -127,8 +127,74 @@ export const ExtractRecipePhotoResponse = zod.object({
 
 
 /**
- * Extracts receipt details for user review; uploaded photo bytes are not retained.
- * @summary Read store, date, and total from a receipt photo
+ * Stores a small JPEG, PNG or WebP photo in App Storage and returns the path to show on the meal card.
+ * @summary Save a photo for a household meal
+ */
+export const uploadMealPhotoBodyImageDataMin = 100;
+export const uploadMealPhotoBodyImageDataMax = 4500000;
+
+
+
+export const UploadMealPhotoBody = zod.object({
+  "imageData": zod.string().min(uploadMealPhotoBodyImageDataMin).max(uploadMealPhotoBodyImageDataMax).describe('Base64 image bytes without a data URL prefix'),
+  "mimeType": zod.enum(['image/jpeg', 'image/png', 'image/webp'])
+})
+
+export const UploadMealPhotoResponse = zod.object({
+  "imageUrl": zod.string()
+})
+
+
+/**
+ * Reads schema.org Recipe data when present, otherwise the post caption or description. Never signs in to social platforms or downloads videos. Always returns the link so the person can finish the recipe by hand.
+ * @summary Read a recipe from a public recipe page or social video link
+ */
+export const importRecipeLinkBodyUrlMin = 4;
+export const importRecipeLinkBodyUrlMax = 2048;
+
+
+
+export const ImportRecipeLinkBody = zod.object({
+  "url": zod.string().min(importRecipeLinkBodyUrlMin).max(importRecipeLinkBodyUrlMax)
+})
+
+export const importRecipeLinkResponseTitleMax = 120;
+
+export const importRecipeLinkResponseDescriptionMax = 500;
+
+export const importRecipeLinkResponseIngredientsMax = 80;
+
+export const importRecipeLinkResponseInstructionsMax = 80;
+
+export const importRecipeLinkResponsePrepMinutesMin = 1;
+export const importRecipeLinkResponsePrepMinutesMax = 600;
+
+
+
+export const ImportRecipeLinkResponse = zod.object({
+  "status": zod.enum(['complete', 'partial', 'unreadable']),
+  "message": zod.string().optional(),
+  "sourceUrl": zod.string(),
+  "platform": zod.enum(['tiktok', 'instagram', 'youtube', 'web']),
+  "siteName": zod.string().optional(),
+  "title": zod.string().max(importRecipeLinkResponseTitleMax),
+  "category": zod.enum(['breakfast', 'entree', 'soup', 'side', 'snack']),
+  "description": zod.string().max(importRecipeLinkResponseDescriptionMax),
+  "ingredients": zod.array(zod.string()).max(importRecipeLinkResponseIngredientsMax),
+  "instructions": zod.array(zod.string()).max(importRecipeLinkResponseInstructionsMax),
+  "prepMinutes": zod.int().min(importRecipeLinkResponsePrepMinutesMin).max(importRecipeLinkResponsePrepMinutesMax).optional(),
+  "imageUrl": zod.string().optional().describe('A copy of the recipe photo kept in App Storage.'),
+  "imageSourceUrl": zod.string().optional().describe('The original photo address, shown only as a link.'),
+  "creatorName": zod.string().optional(),
+  "creatorHandle": zod.string().optional(),
+  "creatorUrl": zod.string().optional(),
+  "missingFields": zod.array(zod.enum(['ingredients', 'instructions', 'prepMinutes']))
+}).describe('Recipe fields read from a link. status is complete when ingredients and steps were found, partial when only some details were found, and unreadable when nothing useful could be read (message explains why).')
+
+
+/**
+ * Extracts receipt details for user review; uploaded photo bytes are not retained by this endpoint.
+ * @summary Read store, date, line items, and totals from a receipt photo
  */
 export const scanReceiptPhotoBodyImageDataMin = 1;
 export const scanReceiptPhotoBodyImageDataMax = 4500000;
@@ -144,12 +210,32 @@ export const scanReceiptPhotoResponseStoreMax = 100;
 
 export const scanReceiptPhotoResponseTotalMin = 0;
 
+export const scanReceiptPhotoResponseSubtotalMin = 0;
+
+export const scanReceiptPhotoResponseItemsItemNameMin = 1;
+export const scanReceiptPhotoResponseItemsItemNameMax = 120;
+
+export const scanReceiptPhotoResponseItemsItemQuantityMin = 0;
+
+export const scanReceiptPhotoResponseItemsItemUnitPriceMin = 0;
+
+export const scanReceiptPhotoResponseItemsItemLineTotalMin = 0;
+
+export const scanReceiptPhotoResponseItemsMax = 80;
+
 
 
 export const ScanReceiptPhotoResponse = zod.object({
   "store": zod.string().max(scanReceiptPhotoResponseStoreMax).nullable(),
   "purchaseDate": zod.coerce.date().nullable(),
   "total": zod.number().min(scanReceiptPhotoResponseTotalMin).nullable(),
+  "subtotal": zod.number().min(scanReceiptPhotoResponseSubtotalMin).nullable(),
+  "items": zod.array(zod.object({
+  "name": zod.string().min(scanReceiptPhotoResponseItemsItemNameMin).max(scanReceiptPhotoResponseItemsItemNameMax),
+  "quantity": zod.number().min(scanReceiptPhotoResponseItemsItemQuantityMin),
+  "unitPrice": zod.number().min(scanReceiptPhotoResponseItemsItemUnitPriceMin).nullable(),
+  "lineTotal": zod.number().min(scanReceiptPhotoResponseItemsItemLineTotalMin)
+}).describe('One purchased line read from a receipt.')).max(scanReceiptPhotoResponseItemsMax),
   "missingFields": zod.array(zod.enum(['store', 'purchaseDate', 'total']))
 }).describe('Receipt details for the user to review and correct before saving.')
 
@@ -800,6 +886,39 @@ export const AcceptFriendInviteResponse = zod.object({
   "status": zod.enum(['pending_incoming', 'pending_outgoing', 'accepted']),
   "requestId": zod.string().nullable()
 }))
+
+
+/**
+ * @summary Request a private upload URL for a receipt copy the household chose to keep
+ */
+export const requestReceiptPhotoUploadBodyNameMin = 1;
+export const requestReceiptPhotoUploadBodyNameMax = 200;
+
+export const requestReceiptPhotoUploadBodySizeMin = 1;
+export const requestReceiptPhotoUploadBodySizeMax = 8388608;
+
+
+
+export const RequestReceiptPhotoUploadBody = zod.object({
+  "name": zod.string().min(requestReceiptPhotoUploadBodyNameMin).max(requestReceiptPhotoUploadBodyNameMax),
+  "size": zod.int().min(requestReceiptPhotoUploadBodySizeMin).max(requestReceiptPhotoUploadBodySizeMax),
+  "contentType": zod.enum(['image/jpeg', 'image/png', 'image/webp'])
+})
+
+export const RequestReceiptPhotoUploadResponse = zod.object({
+  "uploadId": zod.uuid(),
+  "uploadURL": zod.url()
+})
+
+
+/**
+ * @summary Stream a kept receipt copy to members of the household that saved it
+ */
+export const GetReceiptPhotoParams = zod.object({
+  "uploadId": zod.uuid()
+})
+
+export const GetReceiptPhotoResponse = zod.unknown()
 
 
 /**

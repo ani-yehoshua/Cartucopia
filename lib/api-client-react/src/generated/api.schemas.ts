@@ -149,6 +149,26 @@ export const ReceiptScanResultMissingFieldsItem = {
 } as const;
 
 /**
+ * One purchased line read from a receipt.
+ */
+export interface ReceiptLineItem {
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  name: string;
+  /** @minimum 0 */
+  quantity: number;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  unitPrice: number | null;
+  /** @minimum 0 */
+  lineTotal: number;
+}
+
+/**
  * Receipt details for the user to review and correct before saving.
  */
 export interface ReceiptScanResult {
@@ -164,6 +184,13 @@ export interface ReceiptScanResult {
      * @nullable
      */
   total: number | null;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  subtotal: number | null;
+  /** @maxItems 80 */
+  items: ReceiptLineItem[];
   missingFields: ReceiptScanResultMissingFieldsItem[];
 }
 
@@ -217,6 +244,109 @@ export interface RecipePhotoExtraction {
      */
   prepMinutes?: number;
   missingFields: RecipePhotoExtractionMissingFieldsItem[];
+}
+
+export type MealPhotoInputMimeType = typeof MealPhotoInputMimeType[keyof typeof MealPhotoInputMimeType];
+
+
+export const MealPhotoInputMimeType = {
+  'image/jpeg': 'image/jpeg',
+  'image/png': 'image/png',
+  'image/webp': 'image/webp',
+} as const;
+
+export interface MealPhotoInput {
+  /**
+     * Base64 image bytes without a data URL prefix
+     * @minLength 100
+     * @maxLength 4500000
+     */
+  imageData: string;
+  mimeType: MealPhotoInputMimeType;
+}
+
+export interface MealPhoto {
+  imageUrl: string;
+}
+
+export interface RecipeLinkInput {
+  /**
+     * @minLength 4
+     * @maxLength 2048
+     */
+  url: string;
+}
+
+export type RecipeLinkImportStatus = typeof RecipeLinkImportStatus[keyof typeof RecipeLinkImportStatus];
+
+
+export const RecipeLinkImportStatus = {
+  complete: 'complete',
+  partial: 'partial',
+  unreadable: 'unreadable',
+} as const;
+
+export type RecipeLinkImportPlatform = typeof RecipeLinkImportPlatform[keyof typeof RecipeLinkImportPlatform];
+
+
+export const RecipeLinkImportPlatform = {
+  tiktok: 'tiktok',
+  instagram: 'instagram',
+  youtube: 'youtube',
+  web: 'web',
+} as const;
+
+export type RecipeLinkImportCategory = typeof RecipeLinkImportCategory[keyof typeof RecipeLinkImportCategory];
+
+
+export const RecipeLinkImportCategory = {
+  breakfast: 'breakfast',
+  entree: 'entree',
+  soup: 'soup',
+  side: 'side',
+  snack: 'snack',
+} as const;
+
+export type RecipeLinkImportMissingFieldsItem = typeof RecipeLinkImportMissingFieldsItem[keyof typeof RecipeLinkImportMissingFieldsItem];
+
+
+export const RecipeLinkImportMissingFieldsItem = {
+  ingredients: 'ingredients',
+  instructions: 'instructions',
+  prepMinutes: 'prepMinutes',
+} as const;
+
+/**
+ * Recipe fields read from a link. status is complete when ingredients and steps were found, partial when only some details were found, and unreadable when nothing useful could be read (message explains why).
+ */
+export interface RecipeLinkImport {
+  status: RecipeLinkImportStatus;
+  message?: string;
+  sourceUrl: string;
+  platform: RecipeLinkImportPlatform;
+  siteName?: string;
+  /** @maxLength 120 */
+  title: string;
+  category: RecipeLinkImportCategory;
+  /** @maxLength 500 */
+  description: string;
+  /** @maxItems 80 */
+  ingredients: string[];
+  /** @maxItems 80 */
+  instructions: string[];
+  /**
+     * @minimum 1
+     * @maximum 600
+     */
+  prepMinutes?: number;
+  /** A copy of the recipe photo kept in App Storage. */
+  imageUrl?: string;
+  /** The original photo address, shown only as a link. */
+  imageSourceUrl?: string;
+  creatorName?: string;
+  creatorHandle?: string;
+  creatorUrl?: string;
+  missingFields: RecipeLinkImportMissingFieldsItem[];
 }
 
 export interface AuthUser {

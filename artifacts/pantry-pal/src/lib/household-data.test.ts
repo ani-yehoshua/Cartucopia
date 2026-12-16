@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { hasHouseholdStateShape, mergeHouseholdState, mergeHouseholdStatePreferLocal } from "./household-data.ts";
+import { hasHouseholdStateShape, mergeHouseholdState, mergeHouseholdStatePreferLocal, normalizeHouseholdData } from "./household-data.ts";
 
 test("merging keeps existing household records and adds unique device records", () => {
   const shared = {
@@ -76,4 +76,52 @@ test("recovery merges keep local edits while preserving shared-only records", ()
   assert.equal((merged.groceries as Array<{ selected: boolean }>)[0].selected, true);
   assert.deepEqual(merged.prefs, { store: "Aldi", weeklyBudget: 80 });
   assert.equal((merged.mealPlan as Record<string, { name: string }>)["2026-12-14"].name, "Local dinner");
+});
+
+test("celebrations merge by key and keep every member's seen marks", () => {
+  const event = { key: "level-up:3", kind: "level-up", scale: "big", message: "Level 3", occurredAt: "2026-12-14T10:00:00Z" };
+  const local = { pantry: [], meals: [], groceries: [], celebrations: [{ ...event, seenBy: ["me"] }] };
+  const shared = { pantry: [], meals: [], groceries: [], celebrations: [{ ...event, seenBy: ["partner"] }, { ...event, key: "match:2026-12-14:dinners:x", seenBy: [] }] };
+  for (const merged of [mergeHouseholdState(local, shared), mergeHouseholdStatePreferLocal(local, shared)]) {
+    const celebrations = merged.celebrations as Array<{ key: string; seenBy: string[] }>;
+    assert.equal(celebrations.length, 2);
+    assert.deepEqual(celebrations.find((item) => item.key === "level-up:3")?.seenBy.sort(), ["me", "partner"]);
+  }
+});
+
+test("households saved before savings features load with safe defaults", () => {
+  const legacy = {
+    pantry: [{ id: "p", name: "Rice", category: "Pantry" }],
+    meals: [],
+    groceries: [],
+    prefs: { store: "Aldi", weeklyBudget: 70 },
+    purchases: [{ id: "trip", purchasedAt: "2026-12-01" }],
+  };
+  const expectEmpty = (data: Record<string, unknown> | null) => {
+    assert.ok(data);
+    for (const key of ["cheaperSwaps", "savingsGoals", "hiddenStarterMealIds", "celebrations", "foodUses", "mealsMade", "overbuyAvoided"]) {
+      assert.deepEqual(data[key], [], key);
+    }
+    assert.equal(data.bestNoWasteStreak, 0);
+    assert.equal(data.demoSession, null);
+    assert.deepEqual(data.mealPlan, {});
+    assert.equal((data.purchases as unknown[]).length, 1);
+    assert.deepEqual(data.prefs, { store: "Aldi", weeklyBudget: 70 });
+  };
+  expectEmpty(normalizeHouseholdData(legacy));
+  expectEmpty(normalizeHouseholdData(mergeHouseholdState(legacy, legacy)));
+  expectEmpty(normalizeHouseholdData(mergeHouseholdStatePreferLocal(legacy, legacy)));
+  assert.equal(normalizeHouseholdData({ pantry: [], meals: [] }), null);
+});
+
+test("price history from two phones keeps one entry per item with the newest price", () => {
+  const local = { pantry: [], meals: [], groceries: [], prefs: { store: "x", weeklyBudget: 80 },
+    priceHistory: [{ key: "spinach", name: "Spinach", lastPrice: 2.99, lastPaidAt: "2026-12-14", prices: [{ price: 2.99, paidAt: "2026-12-14" }] }] };
+  const shared = { ...local,
+    priceHistory: [{ key: "spinach", name: "Spinach", lastPrice: 3.49, lastPaidAt: "2026-12-01", prices: [{ price: 3.49, paidAt: "2026-12-01" }] }] };
+  const merged = mergeHouseholdState(local, shared).priceHistory as { lastPrice: number; prices: unknown[] }[];
+  assert.equal(merged.length, 1);
+  assert.equal(merged[0].lastPrice, 2.99);
+  assert.equal(merged[0].prices.length, 2);
+  assert.deepEqual(normalizeHouseholdData({ pantry: [], meals: [], groceries: [] })?.priceHistory, []);
 });

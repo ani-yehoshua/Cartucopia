@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { calculateGroceryNeed, ingredientsMatch, type PlanningMeal } from './grocery-planning';
+import { calculateGroceryNeed, ingredientsMatch, type PlanningMeal } from './grocery-planning.ts';
 
 const meals: PlanningMeal[] = [
   { dayKey: '2026-12-15', dayLabel: 'Tuesday', name: 'soup', ingredients: ['1 onion', '2 cups carrots'] },

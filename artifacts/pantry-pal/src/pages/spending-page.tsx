@@ -1,12 +1,11 @@
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { useScanReceiptPhoto } from '@workspace/api-client-react';
-import type { ReceiptScanResult } from '@workspace/api-client-react';
 import type { PurchaseEvent } from '@/lib/food-history';
+import { BottomSheet } from '@/components/bottom-sheet';
 import { Form } from '@/components/ui/form';
 import {
-  ArrowDownRight, ArrowUpRight, Camera, Check, ChevronDown, CircleAlert,
-  Clock3, Plus, ReceiptText, RotateCcw, Sparkles, Upload, X,
+  ArrowDownRight, ArrowUpRight, Camera, Check, ChevronDown,
+  Clock3, Image as ImageIcon, Lock, Plus, ReceiptText, Sparkles, X,
 } from 'lucide-react';
 
 export interface SpendingPageProps {
@@ -14,10 +13,9 @@ export interface SpendingPageProps {
   currentBudget: number;
   usualStore: string;
   onSavePurchase: (purchase: PurchaseEvent, replacePurchaseId?: string) => void;
+  onScanReceipt: () => void;
 }
 
-type ReceiptDraft = { missingFields: ReceiptScanResult['missingFields'] };
-type ReceiptFormValues = { store: string; purchaseDate: string; total: string };
 type ManualFormValues = { store: string; purchaseDate: string; total: string; note: string };
 
 const money = (value: number) => new Intl.NumberFormat('en-US', {
@@ -47,23 +45,15 @@ const storeLabel = (purchase: PurchaseEvent) => {
   return stores.length === 1 ? stores[0] : stores.length > 1 ? 'Multiple stores' : 'Store not noted';
 };
 
-const humanError = (error: unknown) => {
-  if (error && typeof error === 'object' && 'message' in error && typeof error.message === 'string') return error.message;
-  return 'We couldn’t read that receipt just now. Try another photo, or enter the trip by hand.';
-};
+const receiptPhotoUrl = (uploadId: string) =>
+  `${import.meta.env.BASE_URL.replace(/\/+$/, '')}/api/receipts/uploads/${encodeURIComponent(uploadId)}/photo`;
 
-export default function SpendingPage({ purchases, currentBudget, usualStore, onSavePurchase }: SpendingPageProps) {
-  const scan = useScanReceiptPhoto();
-  const fileRef = useRef<HTMLInputElement>(null);
+export default function SpendingPage({ purchases, currentBudget, usualStore, onSavePurchase, onScanReceipt }: SpendingPageProps) {
   const [manualOpen, setManualOpen] = useState(false);
   const [manualReplaceId, setManualReplaceId] = useState('');
-  const [receiptDraft, setReceiptDraft] = useState<ReceiptDraft | null>(null);
-  const [receiptReplaceId, setReceiptReplaceId] = useState('');
-  const [receiptError, setReceiptError] = useState('');
   const [savedMessage, setSavedMessage] = useState('');
-  const receiptForm = useForm<ReceiptFormValues>({
-    defaultValues: { store: '', purchaseDate: dateKey(), total: '' },
-  });
+  const [viewingReceipt, setViewingReceipt] = useState<PurchaseEvent | null>(null);
+  const [receiptImageFailed, setReceiptImageFailed] = useState(false);
   const manualForm = useForm<ManualFormValues>({
     defaultValues: { store: usualStore, purchaseDate: dateKey(), total: '', note: '' },
   });
@@ -108,105 +98,12 @@ export default function SpendingPage({ purchases, currentBudget, usualStore, onS
   const estimatedPurchases = history.filter((purchase) => purchase.actualTotal === undefined);
   const totalRecorded = purchases.reduce((sum, purchase) => sum + (purchase.actualTotal ?? purchase.estimatedTotal), 0);
   const actualRecorded = purchases.reduce((sum, purchase) => sum + (purchase.actualTotal ?? 0), 0);
-  const missingReceiptDetails = receiptDraft?.missingFields
-    .map((field) => field === 'purchaseDate' ? 'date' : field)
-    .join(', ');
 
   const openManual = () => {
     manualForm.reset({ store: usualStore, purchaseDate: today, total: '', note: '' });
     setManualReplaceId('');
     setManualOpen(true);
   };
-
-  const openFilePicker = () => {
-    setReceiptError('');
-    fileRef.current?.click();
-  };
-
-  const scanReceipt = async (file?: File) => {
-    if (!file) return;
-    setReceiptError('');
-    setReceiptDraft(null);
-    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
-      setReceiptError('Please choose a JPG, PNG, or WebP image.');
-      return;
-    }
-    let bitmap: ImageBitmap | undefined;
-    try {
-      if (typeof createImageBitmap !== 'function') throw new Error('This browser can’t prepare receipt photos. Enter the trip by hand instead.');
-      bitmap = await createImageBitmap(file);
-      if (!bitmap.width || !bitmap.height) throw new Error('This image has no readable dimensions. Try another photo.');
-      const scale = Math.min(1, 1800 / bitmap.width, 1800 / bitmap.height);
-      const canvas = document.createElement('canvas');
-      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-      const context = canvas.getContext('2d');
-      if (!context) throw new Error('Your browser could not prepare this receipt photo.');
-      context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-      bitmap.close();
-      bitmap = undefined;
-      const compressed = await new Promise<Blob>((resolve, reject) => {
-        canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error('Your browser could not shrink this photo.')), 'image/jpeg', 0.84);
-      });
-      const dataUrl = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error('Could not read image'));
-        reader.onerror = () => reject(new Error('Could not read image'));
-        reader.readAsDataURL(compressed);
-      });
-      const imageData = dataUrl.split(',')[1];
-      if (!imageData) throw new Error('Could not read image');
-      if (imageData.length > 4_500_000) throw new Error('That receipt photo is still too large. Try a closer crop.');
-      scan.mutate({ data: { imageData, mimeType: 'image/jpeg' } }, {
-        onSuccess: (result: ReceiptScanResult) => {
-          receiptForm.reset({
-            store: result.store ?? '',
-            purchaseDate: result.purchaseDate ?? today,
-            total: result.total === null ? '' : String(result.total),
-          });
-          setReceiptDraft({ missingFields: result.missingFields });
-          setReceiptReplaceId('');
-        },
-        onError: (error) => setReceiptError(humanError(error)),
-      });
-    } catch (error) {
-      setReceiptError(humanError(error));
-    } finally {
-      bitmap?.close();
-    }
-  };
-
-  const clearReceipt = () => {
-    setReceiptDraft(null);
-    setReceiptError('');
-    setReceiptReplaceId('');
-    receiptForm.reset({ store: '', purchaseDate: today, total: '' });
-    if (fileRef.current) fileRef.current.value = '';
-  };
-
-  const saveReceipt = receiptForm.handleSubmit((values) => {
-    if (!receiptDraft) return;
-    const total = Number(values.total);
-    if (!values.store.trim() || !values.purchaseDate || !Number.isFinite(total) || total < 0) {
-      setReceiptError('Add a store, date, and non-negative total before saving.');
-      return;
-    }
-    const replaced = purchases.find((purchase) => purchase.id === receiptReplaceId);
-    const saved: PurchaseEvent = {
-      id: replaced?.id ?? crypto.randomUUID(),
-      purchasedAt: values.purchaseDate,
-      items: replaced?.items ?? [],
-      estimatedTotal: replaced?.estimatedTotal ?? total,
-      actualTotal: total,
-      weeklyBudget: replaced?.weeklyBudget ?? currentBudget,
-      store: values.store.trim(),
-      source: 'receipt',
-      note: replaced?.note,
-    };
-    onSavePurchase(saved, replaced?.id);
-    setSavedMessage(`${money(total)} receipt saved${replaced ? ' — estimate replaced' : ''}.`);
-    clearReceipt();
-  });
 
   const saveManual = manualForm.handleSubmit((values) => {
     const total = Number(values.total);
@@ -246,36 +143,11 @@ export default function SpendingPage({ purchases, currentBudget, usualStore, onS
         </div>
         <div className="relative flex flex-wrap gap-2">
           <button type="button" onClick={() => manualOpen ? closeManual() : openManual()} className="inline-flex h-11 items-center gap-2 rounded-full border border-sunset-sun/60 bg-card px-4 text-[12px] font-bold text-foreground transition duration-200 hover:-translate-y-0.5 hover:bg-sunset-sun-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sunset-ocean" data-testid="button-add-manual-trip"><Plus size={15}/> Add a trip</button>
-          <button type="button" onClick={openFilePicker} disabled={scan.isPending} className="inline-flex h-11 items-center gap-2 rounded-full bg-sunset-salmon px-4 text-[12px] font-bold text-sunset-denim shadow-md transition duration-200 hover:-translate-y-0.5 hover:shadow-lg disabled:cursor-wait disabled:opacity-60" data-testid="button-scan-receipt"><Camera size={16}/>{scan.isPending ? 'Reading receipt…' : 'Scan or upload'}</button>
-          <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" capture="environment" className="sr-only" aria-label="Choose a receipt photo" onChange={(event) => { void scanReceipt(event.currentTarget.files?.[0]); event.currentTarget.value = ''; }} data-testid="input-receipt-photo"/>
+          <button type="button" onClick={onScanReceipt} className="inline-flex h-11 items-center gap-2 rounded-full bg-sunset-salmon px-4 text-[12px] font-bold text-sunset-denim shadow-md transition duration-200 hover:-translate-y-0.5 hover:shadow-lg" data-testid="button-scan-receipt"><Camera size={16}/>Scan or upload</button>
         </div>
       </header>
 
       {savedMessage && <div role="status" aria-live="polite" className="flex items-center gap-2 rounded-2xl border border-sunset-ocean/20 bg-sunset-success-soft px-4 py-3 text-[12px] font-semibold text-sunset-ocean" data-testid="status-purchase-saved"><Check size={16}/>{savedMessage}<button type="button" className="ml-auto rounded-full p-1 hover:bg-white/50" onClick={() => setSavedMessage('')} aria-label="Dismiss saved message" data-testid="button-dismiss-saved-message"><X size={14}/></button></div>}
-
-      {scan.isPending && <section aria-live="polite" className="rounded-[24px] border border-sunset-sun/60 bg-card p-5" data-testid="status-receipt-loading">
-        <div className="flex items-center gap-4"><div className="grid h-12 w-12 place-items-center rounded-2xl bg-sunset-sun-soft text-sunset-ocean"><ReceiptText size={22}/></div><div className="flex-1 space-y-2"><div className="h-3 w-40 animate-pulse rounded-full bg-sunset-sun-soft"/><div className="h-2.5 w-64 max-w-full animate-pulse rounded-full bg-muted"/></div></div>
-        <p className="mt-4 text-[11px] text-muted-foreground">Finding the store, date, and total. Your image is used for extraction only and isn’t kept.</p>
-      </section>}
-      {receiptError && <div role="alert" className="flex items-start gap-3 rounded-2xl border border-sunset-coral/30 bg-sunset-error-soft px-4 py-3 text-[12px] text-foreground" data-testid="status-receipt-error"><CircleAlert className="mt-0.5 shrink-0 text-sunset-coral" size={17}/><span className="flex-1">{receiptError}</span>{!scan.isPending && <button type="button" onClick={() => fileRef.current?.click()} className="inline-flex shrink-0 items-center gap-1 font-bold text-sunset-ocean" data-testid="button-retry-receipt"><RotateCcw size={13}/> Try again</button>}</div>}
-
-      {receiptDraft && <section className="overflow-hidden rounded-[26px] border border-sunset-ocean/25 bg-card shadow-sm" data-testid="panel-receipt-review">
-        <div className="flex flex-col justify-between gap-3 bg-sunset-success-soft px-5 py-4 sm:flex-row sm:items-center">
-          <div className="flex items-center gap-3"><span className="grid h-10 w-10 place-items-center rounded-[14px] bg-sunset-ocean text-white"><ReceiptText size={19}/></span><div><h2 className="serif text-[20px] leading-tight">Let’s check the slip</h2><p className="mt-1 text-[10px] text-muted-foreground">Give these details a once-over before the trip joins your shared record.</p></div></div>
-          <button type="button" onClick={clearReceipt} className="self-start rounded-full p-2 text-muted-foreground hover:bg-card sm:self-auto" aria-label="Close receipt review" data-testid="button-close-receipt-review"><X size={16}/></button>
-        </div>
-        <Form {...receiptForm}><form onSubmit={saveReceipt} className="space-y-4 p-5">
-          <div className="grid gap-3 sm:grid-cols-3">
-            <label className="block text-[10px] font-bold uppercase tracking-[.13em] text-muted-foreground">Store<input maxLength={100} {...receiptForm.register('store', { required: 'Add the store name.' })} placeholder="Where was this?" className="field mt-1.5 h-11 text-[13px] normal-case tracking-normal" data-testid="input-receipt-store"/>{receiptForm.formState.errors.store && <span className="mt-1 block text-[10px] text-destructive">{receiptForm.formState.errors.store.message}</span>}</label>
-            <label className="block text-[10px] font-bold uppercase tracking-[.13em] text-muted-foreground">Trip date<input type="date" {...receiptForm.register('purchaseDate', { required: 'Add the trip date.' })} className="field mt-1.5 h-11 text-[13px] normal-case tracking-normal" data-testid="input-receipt-date"/>{receiptForm.formState.errors.purchaseDate && <span className="mt-1 block text-[10px] text-destructive">{receiptForm.formState.errors.purchaseDate.message}</span>}</label>
-            <label className="block text-[10px] font-bold uppercase tracking-[.13em] text-muted-foreground">Receipt total<div className="relative mt-1.5"><span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm font-semibold text-muted-foreground">$</span><input type="number" min="0" step="0.01" {...receiptForm.register('total', { required: 'Add the receipt total.', validate: value => Number.isFinite(Number(value)) && Number(value) >= 0 || 'Enter a non-negative amount.' })} placeholder="0.00" className="field h-11 pl-7 text-[14px] font-bold" data-testid="input-receipt-total"/></div>{receiptForm.formState.errors.total && <span className="mt-1 block text-[10px] text-destructive">{receiptForm.formState.errors.total.message}</span>}</label>
-          </div>
-          {missingReceiptDetails && <p className="rounded-xl bg-sunset-sun-soft px-3 py-2 text-[11px] leading-relaxed text-foreground" data-testid="notice-receipt-fields-missing">A few details were hard to read. Please check the {missingReceiptDetails} before saving.</p>}
-          <label className="block max-w-xl text-[10px] font-bold uppercase tracking-[.13em] text-muted-foreground">Match an estimate <span className="font-normal normal-case tracking-normal">(optional)</span><div className="relative mt-1.5"><select value={receiptReplaceId} onChange={(event) => setReceiptReplaceId(event.target.value)} className="field h-11 appearance-none pr-9 text-[12px] normal-case tracking-normal" data-testid="select-receipt-estimate"><option value="">Save as a new trip</option>{estimatedPurchases.map((purchase) => <option key={purchase.id} value={purchase.id}>{labelDate(purchase.purchasedAt)} · {storeLabel(purchase)} · estimate {money(purchase.estimatedTotal)}</option>)}</select><ChevronDown className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground" size={15}/></div></label>
-          {receiptReplaceId && <p className="rounded-xl bg-sunset-sun-soft px-3 py-2 text-[11px] leading-relaxed text-foreground" data-testid="text-estimate-replacement-note">This receipt will update the selected trip, not add a second charge.</p>}
-          <div className="flex flex-col-reverse justify-between gap-3 border-t border-border/60 pt-4 sm:flex-row sm:items-center"><p className="text-[10px] text-muted-foreground">Only the details you save become part of your household history.</p><button type="submit" className="inline-flex h-10 items-center justify-center gap-2 rounded-full bg-sunset-ocean px-5 text-[12px] font-bold text-white transition hover:-translate-y-0.5" data-testid="button-save-receipt"><Check size={15}/> Save actual total</button></div>
-        </form></Form>
-      </section>}
 
       {manualOpen && <section className="rounded-[25px] border border-sunset-sun/60 bg-card p-5 shadow-sm" data-testid="panel-manual-trip">
         <div className="mb-4 flex items-start justify-between gap-3"><div><p className="text-[9px] font-extrabold uppercase tracking-[.18em] text-sunset-ocean">No paper trail? All good.</p><h2 className="serif mt-1 text-[22px]">Add a note to the ledger</h2></div><button type="button" onClick={closeManual} aria-label="Close manual trip form" className="rounded-full p-2 text-muted-foreground hover:bg-muted" data-testid="button-close-manual-trip"><X size={15}/></button></div>
@@ -318,14 +190,15 @@ export default function SpendingPage({ purchases, currentBudget, usualStore, onS
 
       <section aria-labelledby="purchase-history-title">
         <div className="mb-3 flex flex-wrap items-end justify-between gap-3"><div><p className="text-[9px] font-extrabold uppercase tracking-[.18em] text-sunset-ocean">The household ledger</p><h2 id="purchase-history-title" className="serif mt-1 text-[26px]">Shared purchase history</h2></div><p className="text-[10px] text-muted-foreground" data-testid="text-history-count">{purchases.length} {purchases.length === 1 ? 'trip' : 'trips'} · actuals and estimates clearly marked</p></div>
-        {history.length === 0 ? <div className="relative overflow-hidden rounded-[26px] border-2 border-dashed border-sunset-ocean/35 bg-card px-6 py-9 text-center" data-testid="empty-purchase-history"><span className="mx-auto grid h-14 w-14 place-items-center rounded-[20px] bg-sunset-sun-soft text-sunset-ocean"><ReceiptText size={25}/></span><h3 className="serif mt-4 text-[23px]">Every good ledger starts somewhere.</h3><p className="mx-auto mt-2 max-w-md text-[12px] leading-relaxed text-muted-foreground">Add your last receipt or jot down a trip from memory. Estimates and paid totals stay easy to tell apart.</p><div className="mt-5 flex flex-wrap justify-center gap-2"><button type="button" onClick={openManual} className="rounded-full bg-sunset-sun-soft px-4 py-2 text-[11px] font-bold text-foreground hover:bg-sunset-sun" data-testid="button-empty-add-trip">Add a trip</button><button type="button" onClick={openFilePicker} className="rounded-full border border-border px-4 py-2 text-[11px] font-bold text-foreground hover:bg-muted" data-testid="button-empty-scan-receipt">Scan a receipt</button></div></div> : <div className="relative space-y-2.5 before:absolute before:bottom-4 before:left-[19px] before:top-4 before:border-l-2 before:border-dashed before:border-sunset-sun/70 sm:before:left-[23px]" data-testid="list-purchase-history">
+        {history.length === 0 ? <div className="relative overflow-hidden rounded-[26px] border-2 border-dashed border-sunset-ocean/35 bg-card px-6 py-9 text-center" data-testid="empty-purchase-history"><span className="mx-auto grid h-14 w-14 place-items-center rounded-[20px] bg-sunset-sun-soft text-sunset-ocean"><ReceiptText size={25}/></span><h3 className="serif mt-4 text-[23px]">Every good ledger starts somewhere.</h3><p className="mx-auto mt-2 max-w-md text-[12px] leading-relaxed text-muted-foreground">Add your last receipt or jot down a trip from memory. Estimates and paid totals stay easy to tell apart.</p><div className="mt-5 flex flex-wrap justify-center gap-2"><button type="button" onClick={openManual} className="rounded-full bg-sunset-sun-soft px-4 py-2 text-[11px] font-bold text-foreground hover:bg-sunset-sun" data-testid="button-empty-add-trip">Add a trip</button><button type="button" onClick={onScanReceipt} className="rounded-full border border-border px-4 py-2 text-[11px] font-bold text-foreground hover:bg-muted" data-testid="button-empty-scan-receipt">Scan a receipt</button></div></div> : <div className="relative space-y-2.5 before:absolute before:bottom-4 before:left-[19px] before:top-4 before:border-l-2 before:border-dashed before:border-sunset-sun/70 sm:before:left-[23px]" data-testid="list-purchase-history">
           {history.map((purchase, index) => {
             const actual = purchase.actualTotal !== undefined;
             const amount = actual ? purchase.actualTotal! : purchase.estimatedTotal;
+            const realPriced = purchase.items.filter((item) => item.actualPrice !== undefined).length;
             const sourceLabel = actual ? (purchase.source === 'manual' ? 'Manual total' : purchase.source === 'receipt' ? 'Receipt checked' : 'Actual total') : 'Estimate';
              return <article key={purchase.id} className="group relative flex flex-col gap-3 rounded-[21px] border border-sunset-sun/55 bg-card px-4 py-4 transition duration-200 hover:-translate-y-0.5 hover:border-sunset-sun hover:shadow-md sm:flex-row sm:items-center sm:px-5" data-testid={`row-purchase-${purchase.id}`}>
                <div className="flex items-center gap-3 sm:w-[190px]"><span className={`relative z-[1] grid h-10 w-10 shrink-0 place-items-center rounded-[14px] border-[3px] border-card ${actual ? 'bg-sunset-success-soft text-sunset-ocean' : 'bg-sunset-sun-soft text-sunset-coral'}`}>{actual ? <Check size={18}/> : <Clock3 size={17}/>}</span><div><p className="text-[11px] font-bold">{labelDate(purchase.purchasedAt)}</p><p className="mt-0.5 text-[9px] text-muted-foreground">{storeLabel(purchase)}</p></div></div>
-              <div className="min-w-0 flex-1 sm:border-l sm:border-border sm:pl-4"><div className="flex flex-wrap items-center gap-2"><span className={`rounded-full px-2.5 py-1 text-[9px] font-bold ${actual ? 'bg-sunset-success-soft text-sunset-ocean' : 'border border-dashed border-sunset-salmon/55 text-warning'}`}>{sourceLabel}</span>{purchase.source === 'weekly-list' && <span className="text-[9px] text-muted-foreground">From weekly list</span>}{purchase.source === 'manual' && <span className="text-[9px] text-muted-foreground">Added by hand</span>}</div><p className="mt-1.5 truncate text-[10px] text-muted-foreground">{purchase.note || (purchase.items.length ? purchase.items.slice(0, 4).map((item) => item.name).join(' · ') : actual ? 'Household grocery trip' : 'Planned basket, awaiting a receipt')}</p></div>
+              <div className="min-w-0 flex-1 sm:border-l sm:border-border sm:pl-4"><div className="flex flex-wrap items-center gap-2"><span className={`rounded-full px-2.5 py-1 text-[9px] font-bold ${actual ? 'bg-sunset-success-soft text-sunset-ocean' : 'border border-dashed border-sunset-salmon/55 text-warning'}`}>{sourceLabel}</span>{purchase.source === 'weekly-list' && <span className="text-[9px] text-muted-foreground">From weekly list</span>}{purchase.source === 'manual' && <span className="text-[9px] text-muted-foreground">Added by hand</span>}{realPriced > 0 && <span className="inline-flex items-center gap-0.5 rounded-full bg-sunset-success-soft px-2 py-0.5 text-[9px] font-bold text-sunset-ocean" data-testid={`badge-real-prices-${purchase.id}`}><Check size={10}/>{realPriced} real {realPriced === 1 ? 'price' : 'prices'}</span>}{purchase.receiptUploadId && <button type="button" onClick={() => { setReceiptImageFailed(false); setViewingReceipt(purchase); }} className="inline-flex items-center gap-1 rounded-full border border-sunset-ocean/30 px-2 py-0.5 text-[9px] font-bold text-sunset-ocean hover:bg-sunset-success-soft" data-testid={`button-view-receipt-${purchase.id}`}><ImageIcon size={10}/> Receipt</button>}</div><p className="mt-1.5 truncate text-[10px] text-muted-foreground">{purchase.note || (purchase.items.length ? purchase.items.slice(0, 4).map((item) => item.name).join(' · ') : actual ? 'Household grocery trip' : 'Planned basket, awaiting a receipt')}</p></div>
               <div className="flex items-center justify-between border-t border-border/70 pt-2 sm:min-w-[120px] sm:justify-end sm:border-0 sm:pt-0"><span className="text-[9px] text-muted-foreground sm:hidden">{sourceLabel}</span><div className="text-right"><p className="text-[16px] font-bold tabular-nums" data-testid={`text-purchase-total-${purchase.id}`}>{money(amount)}</p>{!actual && <p className="text-[9px] text-warning">not final yet</p>}</div>{index === 0 && <span className="sr-only">Most recent purchase</span>}</div>
             </article>;
           })}
@@ -333,7 +206,13 @@ export default function SpendingPage({ purchases, currentBudget, usualStore, onS
         {history.length > 0 && estimatedPurchases.length > 0 && <div className="mt-3 flex items-start gap-2 rounded-2xl bg-sunset-sun-soft/70 px-4 py-3 text-[10px] leading-relaxed text-foreground" data-testid="notice-estimates"><ArrowDownRight className="mt-0.5 shrink-0 text-sunset-coral" size={15}/><p><strong>{estimatedPurchases.length} estimate{estimatedPurchases.length === 1 ? '' : 's'} still in pencil.</strong> Match a receipt to swap in the paid total, without counting that trip twice.</p></div>}
         {history.length > 0 && estimatedPurchases.length === 0 && <div className="mt-3 flex items-center gap-2 rounded-2xl bg-sunset-success-soft px-4 py-3 text-[10px] font-semibold text-sunset-ocean" data-testid="notice-all-actual"><ArrowUpRight size={15}/> Every trip has a paid total. Nicely kept.</div>}
       </section>
-      <p className="flex items-center justify-center gap-1.5 pb-2 text-center text-[9px] text-muted-foreground"><Upload size={12}/> Receipt photos are sent only for extraction. Cartucopia doesn’t retain the image.</p>
+      <p className="flex items-center justify-center gap-1.5 pb-2 text-center text-[9px] text-muted-foreground"><Lock size={12}/> Receipt photos are read and then let go — unless you tick “Keep a copy”, which only your household can see.</p>
+      {viewingReceipt?.receiptUploadId && <BottomSheet title={`${storeLabel(viewingReceipt)} · ${labelDate(viewingReceipt.purchasedAt)}`} onClose={() => setViewingReceipt(null)}>
+        {receiptImageFailed
+          ? <p className="rounded-2xl bg-sunset-error-soft px-4 py-3 text-[12px]" data-testid="text-receipt-image-error">We couldn’t open this receipt copy just now. The prices from it are still saved.</p>
+          : <img src={receiptPhotoUrl(viewingReceipt.receiptUploadId)} alt={`Receipt from ${storeLabel(viewingReceipt)}`} onError={() => setReceiptImageFailed(true)} className="w-full rounded-2xl border border-border bg-muted object-contain" data-testid="img-kept-receipt"/>}
+        <p className="mt-3 flex items-center gap-1.5 text-[10px] text-muted-foreground"><Lock size={11}/> Private to your household.</p>
+      </BottomSheet>}
     </div>
   );
 }

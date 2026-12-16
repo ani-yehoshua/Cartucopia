@@ -37,7 +37,7 @@ type LevelInput = {
 
 function pointsForBudgetWeeks(purchases: PurchaseEvent[]): number {
   const weeks = new Map<string, PurchaseEvent[]>();
-  for (const purchase of purchases) {
+  for (const purchase of purchases.filter((event) => !event.isDemo)) {
     const week = mondayOf(purchase.purchasedAt.slice(0, 10));
     const current = weeks.get(week) ?? [];
     current.push(purchase);
@@ -55,7 +55,7 @@ function pointsForBudgetWeeks(purchases: PurchaseEvent[]): number {
 
 function pointsForNoWasteWeeks(foodUses: FoodUseEvent[]): number {
   const weeks = new Map<string, FoodUseEvent[]>();
-  for (const event of foodUses) {
+  for (const event of foodUses.filter((item) => !item.isDemo)) {
     const week = mondayOf(event.usedAt.slice(0, 10));
     const current = weeks.get(week) ?? [];
     current.push(event);
@@ -101,14 +101,17 @@ function levelForPoints(totalPoints: number) {
 }
 
 export function calculateHouseholdLevelProgress(input: LevelInput): HouseholdLevelProgress {
-  const pointsFromBudgetWeeks = pointsForBudgetWeeks(input.purchases);
+  const purchases = input.purchases.filter((event) => !event.isDemo);
+  const swapsAndAvoided = input.overbuyAvoided.filter((event) => !event.isDemo);
+  const foodUses = input.foodUses.filter((event) => !event.isDemo);
+  const pointsFromBudgetWeeks = pointsForBudgetWeeks(purchases);
   const pointsFromMoneySaved = Math.floor(
-    input.overbuyAvoided.reduce((sum, event) => sum + Math.max(0, event.estimatedCost), 0) * 2,
+    swapsAndAvoided.reduce((sum, event) => sum + Math.max(0, event.estimatedCost), 0) * 2,
   );
-  const usedEvents = input.foodUses.filter((event) => event.disposition !== 'tossed');
+  const usedEvents = foodUses.filter((event) => event.disposition !== 'tossed');
   const pointsFromFoodUsed = usedEvents.length * 10 +
     usedEvents.filter((event) => event.freshnessAtUse === 'before').length * 5;
-  const pointsFromNoWasteWeeks = pointsForNoWasteWeeks(input.foodUses);
+  const pointsFromNoWasteWeeks = pointsForNoWasteWeeks(foodUses);
   const pointsFromLeftovers = usedEvents.filter((event) => event.isLeftover).length * 15;
   const totalPoints = pointsFromBudgetWeeks + pointsFromMoneySaved + pointsFromFoodUsed +
     pointsFromNoWasteWeeks + pointsFromLeftovers;

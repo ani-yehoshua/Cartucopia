@@ -351,7 +351,7 @@ router.post("/receipts/scan", async (req, res): Promise<void> => {
           role: "user",
           parts: [
             {
-              text: `Read this grocery receipt and return only one JSON object with this exact shape: {"store":"Trader Joe's","purchaseDate":"2026-12-14","total":42.37}. Use an ISO calendar date (YYYY-MM-DD), and a numeric total that includes tax only when the receipt's final total is clearly labeled. Do not add up line items when no final total is visible. Use null for any field that is absent or unreadable. Ignore payment card numbers, loyalty IDs, addresses, and all other personal details. The photo is used for extraction only and is not saved.`,
+              text: `Read this grocery receipt and return only one JSON object with this exact shape: {"store":"Trader Joe's","purchaseDate":"2026-12-14","subtotal":39.80,"total":42.37,"items":[{"name":"Baby spinach","quantity":1,"unitPrice":2.99,"lineTotal":2.99},{"name":"Bananas","quantity":2.1,"unitPrice":0.29,"lineTotal":0.61}]}. Use an ISO calendar date (YYYY-MM-DD). Use a numeric total that includes tax only when the receipt's final total is clearly labeled, and do not add up line items when no final total is visible. List each purchased product line once with a plain, readable product name (expand abbreviations like "ORG BNNA" to "Organic bananas" when obvious), quantity (count or weight), unit price, and line total after any line discount. Leave out tax, bag fees, deposits, coupons as separate lines, subtotal/total rows, and payment lines. Use null for any field that is absent or unreadable. Ignore payment card numbers, loyalty IDs, cashier names, addresses, phone numbers, and all other personal details. The photo is used for extraction only.`,
             },
             {
               inlineData: {
@@ -400,7 +400,30 @@ router.post("/receipts/scan", async (req, res): Promise<void> => {
       ...(total !== null ? [] : ["total"]),
     ])];
 
-    const result = ScanReceiptPhotoResponse.parse({ store, purchaseDate, total, missingFields });
+    const money = (value: unknown): number | null => {
+      const n = typeof value === "number"
+        ? value
+        : typeof value === "string" ? Number(value.replace(/[^0-9.]/g, "")) : Number.NaN;
+      return Number.isFinite(n) && n >= 0 && n < 100_000 ? Math.round(n * 100) / 100 : null;
+    };
+    const subtotal = money(candidate.subtotal);
+    const items = (Array.isArray(candidate.items) ? candidate.items : [])
+      .flatMap((entry) => {
+        if (!entry || typeof entry !== "object" || Array.isArray(entry)) return [];
+        const line = entry as Record<string, unknown>;
+        const name = typeof line.name === "string" ? line.name.replace(/\s+/g, " ").trim().slice(0, 120) : "";
+        const unitPrice = money(line.unitPrice);
+        const rawQuantity = typeof line.quantity === "number" ? line.quantity : Number(line.quantity);
+        const quantity = Number.isFinite(rawQuantity) && rawQuantity > 0 && rawQuantity < 1000
+          ? Math.round(rawQuantity * 1000) / 1000
+          : 1;
+        const lineTotal = money(line.lineTotal) ?? (unitPrice !== null ? Math.round(unitPrice * quantity * 100) / 100 : null);
+        if (!name || lineTotal === null) return [];
+        return [{ name, quantity, unitPrice, lineTotal }];
+      })
+      .slice(0, 80);
+
+    const result = ScanReceiptPhotoResponse.parse({ store, purchaseDate, total, subtotal, items, missingFields });
     res.json({ ...result, purchaseDate });
   } catch (error) {
     req.log.error({ err: error }, "Receipt photo scan failed");
