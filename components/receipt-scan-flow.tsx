@@ -1,5 +1,6 @@
 'use client';
 
+import { BodyPortal } from '@/components/body-portal';
 import { forwardRef, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { useRequestReceiptPhotoUpload, useScanReceiptPhoto } from '@/lib/api/client';
 import type { ReceiptScanResult } from '@/lib/api/client';
@@ -185,11 +186,11 @@ export const ReceiptScanFlow = forwardRef<ReceiptScanFlowHandle, ReceiptScanFlow
   return <>
     <input ref={inputRef} type="file" accept="image/jpeg,image/png,image/webp" capture="environment" className="sr-only" aria-label="Choose a receipt photo" onChange={event => { void onFile(event.currentTarget.files?.[0]); event.currentTarget.value = ''; }} data-testid="input-receipt-photo"/>
 
-    {(scan.isPending || error || saved) && <div className="fixed inset-x-3 bottom-[calc(88px+env(safe-area-inset-bottom))] z-[55] mx-auto max-w-[460px] md:bottom-6" aria-live="polite">
+    {(scan.isPending || error || saved) && <BodyPortal><div className="fixed inset-x-3 bottom-[calc(88px+env(safe-area-inset-bottom))] z-[55] mx-auto max-w-[460px] md:bottom-6" aria-live="polite">
       {scan.isPending && <div className="flex items-center gap-3 rounded-2xl border border-sunset-sun/70 bg-card px-4 py-3 text-[12px] font-semibold shadow-lg" data-testid="status-receipt-loading"><Loader2 className="animate-spin text-sunset-ocean" size={17}/>Reading every line of your receipt…</div>}
       {!scan.isPending && error && <div role="alert" className="flex items-start gap-3 rounded-2xl border border-sunset-coral/40 bg-sunset-error-soft px-4 py-3 text-[12px] shadow-lg" data-testid="status-receipt-error"><CircleAlert className="mt-0.5 shrink-0 text-sunset-coral" size={16}/><span className="flex-1">{error}</span><button type="button" onClick={() => { setError(''); inputRef.current?.click(); }} className="inline-flex shrink-0 items-center gap-1 font-bold text-sunset-ocean" data-testid="button-retry-receipt"><RotateCcw size={13}/> Try again</button><button type="button" onClick={() => setError('')} aria-label="Dismiss" className="shrink-0 text-muted-foreground"><X size={14}/></button></div>}
       {!scan.isPending && !error && saved && <div role="status" className="flex items-center gap-3 rounded-2xl border border-sunset-ocean/25 bg-sunset-success-soft px-4 py-3 text-[12px] font-semibold text-sunset-ocean shadow-lg" data-testid="status-receipt-saved"><Check size={17}/><span className="flex-1">{money(saved.total)} receipt saved{saved.realPrices ? ` · real prices on ${saved.realPrices} ${saved.realPrices === 1 ? 'item' : 'items'}` : ''}{saved.updatedTrip ? ' · estimate replaced' : ''}.</span><button type="button" onClick={() => setSaved(null)} aria-label="Dismiss" className="shrink-0"><X size={14}/></button></div>}
-    </div>}
+    </div></BodyPortal>}
 
     {draft && <BottomSheet title="Let’s check the slip" onClose={close}>
       <div className="space-y-4" data-testid="sheet-receipt-review">

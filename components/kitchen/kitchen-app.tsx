@@ -41,6 +41,7 @@ import { SavingsGoalsPanel } from '@/components/savings-goals-panel';
 import { RecapShareSheet } from '@/components/recap-share-card';
 import type { RecapCardInput } from '@/components/recap-share-card';
 import { HouseholdSetupSteps } from '@/components/household-setup-steps';
+import { BodyPortal } from '@/components/body-portal';
 import { CelebrationOverlay } from '@/components/celebration-overlay';
 import { BottomSheet } from '@/components/bottom-sheet';
 import { missingGroceriesForMeal } from '@/lib/fridge-first';
@@ -544,6 +545,8 @@ function HouseholdBar({
 function AppShell({ children, ...householdBarProps }: { children: ReactNode } & HouseholdBarProps) {
   const { household } = householdBarProps;
   const [path] = useLocation();
+  // A new screen starts at its top, not wherever the last one was scrolled to.
+  useEffect(() => { window.scrollTo(0, 0); }, [path]);
   const primaryNav = [
     { href: '/', label: 'Home', icon: <Home size={18} /> },
     { href: '/together', label: 'Swipe', icon: <Heart size={18} /> },
@@ -1145,7 +1148,7 @@ function MealsPage({ data, setData }: { data: AppData; setData: (d: AppData) => 
           const selectedId = selectedMeals[day.key] ?? '';
           const made = planned ? data.mealsMade.some(event => event.planDate === day.key && event.mealId === planned.id) : false;
           const isToday = day.key === `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}-${String(new Date().getDate()).padStart(2, '0')}`;
-          return <article key={day.key} data-testid={`day-plan-${day.key}`} className={`rounded-[21px] border p-4 transition ${planned ? 'border-primary/20 bg-warning-soft' : 'border-border/70 bg-background/65'} ${index === 6 ? 'sm:col-span-2' : ''}`}>
+          return <article key={day.key} data-testid={`day-plan-${day.key}`} className={`min-w-0 rounded-[21px] border p-4 transition ${planned ? 'border-primary/20 bg-warning-soft' : 'border-border/70 bg-background/65'} ${index === 6 ? 'sm:col-span-2' : ''}`}>
             <div className="mb-3 flex items-center gap-2"><span className={`grid h-8 w-8 place-items-center rounded-xl ${isToday ? 'bg-primary text-primary-foreground' : 'bg-secondary text-primary'}`}><CalendarDays size={15}/></span><div><p className="text-[13px] font-semibold">{day.label}{isToday && <span className="ml-2 text-[9px] font-bold uppercase tracking-wider text-primary">Today</span>}</p><p className="text-[10px] text-muted-foreground">{day.shortDate}</p></div>{planned && <span className="ml-auto rounded-full bg-success-soft px-2.5 py-1 text-[9px] font-bold uppercase tracking-[.12em] text-success">On the plan</span>}</div>
             {planned ? <div className="rounded-[17px] border border-border/60 bg-card p-3.5">
               <div className="flex items-start justify-between gap-3"><div className="min-w-0"><span className="rounded-full bg-secondary/70 px-2.5 py-1 text-[9px] font-bold uppercase tracking-[.12em] text-primary">{planned.category}</span><h3 className="serif mt-2 text-[20px] leading-tight">{planned.name}</h3><p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">{planned.description}</p></div><span className="mt-1 flex shrink-0 items-center gap-1 text-[10px] text-muted-foreground"><Clock3 size={12}/>{planned.prepMinutes}m</span></div>
@@ -1155,7 +1158,7 @@ function MealsPage({ data, setData }: { data: AppData; setData: (d: AppData) => 
                  <button onClick={() => markMealMade(day.key, planned)} disabled={made} className={`inline-flex h-9 items-center gap-2 rounded-full px-3.5 text-[11px] font-semibold transition ${made?'bg-success-soft text-success':'bg-warning-soft text-warning hover:-translate-y-0.5'}`} data-testid={`button-made-${day.key}`}><CheckCircle2 size={14}/>{made ? 'Made it!' : 'We made it'}</button>
                 <button onClick={() => openRemix(day.key, planned)} disabled={remix.isPending && remixSession?.date === day.key} className="bouncy inline-flex h-9 items-center gap-2 rounded-full bg-primary px-3.5 text-[11px] font-semibold text-primary-foreground transition hover:bg-primary disabled:opacity-60" data-testid={`button-remix-${day.key}`}><RotateCw size={14}/> Not feeling it</button>
                 <label className="sr-only" htmlFor={`replace-${day.key}`}>Choose a saved meal to replace {planned.name}</label>
-                <select id={`replace-${day.key}`} value={selectedId} onChange={e=>setSelectedMeals({...selectedMeals,[day.key]:e.target.value})} className="min-w-0 flex-1 rounded-full border border-border bg-background px-3 py-2 text-[10px] text-muted-foreground" data-testid={`select-plan-meal-${day.key}`}><option value="">Replace with a saved meal…</option>{shownMeals.map(meal=><option key={meal.id} value={meal.id}>{meal.name}</option>)}</select>
+                <select id={`replace-${day.key}`} value={selectedId} onChange={e=>setSelectedMeals({...selectedMeals,[day.key]:e.target.value})} className="min-w-0 max-w-full flex-1 basis-36 rounded-full border border-border bg-background px-3 py-2 text-[10px] text-muted-foreground" data-testid={`select-plan-meal-${day.key}`}><option value="">Replace with a saved meal…</option>{shownMeals.map(meal=><option key={meal.id} value={meal.id}>{meal.name}</option>)}</select>
                 <button onClick={()=>assignMeal(day.key)} disabled={!selectedId} className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-secondary text-primary disabled:cursor-not-allowed disabled:opacity-40" aria-label={`Replace planned meal for ${day.label}`} data-testid={`button-assign-meal-${day.key}`}><Check size={15}/></button>
                 <button onClick={()=>removePlannedMeal(day.key)} aria-label={`Remove planned meal for ${day.label}`} className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-destructive/10 hover:text-destructive" data-testid={`button-remove-plan-${day.key}`}><Trash2 size={14}/></button>
               </div>
@@ -1653,6 +1656,7 @@ export function KitchenShell(){
     try{localStorage.setItem(`${STORAGE}:celebrations:${userId}`,on?'on':'off');}catch{/* this session still respects the choice */}
   };
   const finishSetup=()=>{
+    window.scrollTo(0,0);
     setSetupDone(true);
     try{localStorage.setItem(`${STORAGE}:setup-done:${userId}`,'1');}catch{/* setup simply shows again next time */}
   };
@@ -2075,6 +2079,6 @@ export function KitchenShell(){
   </Switch>
   {showSetup&&<HouseholdSetupSteps householdName={household.name} memberCount={household.memberCount} inviteUrl={inviteUrl} invitePending={createInviteMutation.isPending} inviteError={inviteError} onCreateInvite={createHouseholdInvite} store={data.prefs.store} weeklyBudget={data.prefs.weeklyBudget} onSavePrefs={prefs=>updateAppData({...dataRef.current,prefs:{...dataRef.current.prefs,...prefs}})} onSaveGoal={goal=>{const current=dataRef.current;if(current.savingsGoals.length>=3)return;updateAppData({...current,savingsGoals:[...current.savingsGoals,{id:crypto.randomUUID(),name:goal.name,emoji:goal.emoji,targetAmount:goal.targetAmount,createdAt:new Date().toISOString(),isActive:!current.savingsGoals.some(item=>item.isActive),includeTargetOnRecap:false}]});}} onFinish={finishSetup}/>}
   <ReceiptScanFlow ref={receiptFlowRef} pantry={data.pantry} purchases={data.purchases} weeklyBudget={data.prefs.weeklyBudget} isFood={name=>categoryGuess(name)!=='Household'} onSave={saveReceipt}/>
-  {celebrationsOn&&!showSetup&&activeCelebration&&<CelebrationOverlay key={activeCelebration.key} celebration={activeCelebration} onDismiss={()=>markCelebrationsSeen([activeCelebration.key])}/>}
+  {celebrationsOn&&!showSetup&&activeCelebration&&<BodyPortal><CelebrationOverlay key={activeCelebration.key} celebration={activeCelebration} onDismiss={()=>markCelebrationsSeen([activeCelebration.key])}/></BodyPortal>}
   </AppShell></RoutedErrorBoundary>
 }

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type PointerEvent } from 'react';
+import { useEffect, useState, type PointerEvent } from 'react';
 import { ArrowLeft, ArrowRight, Check, Heart, Leaf, Sparkles, Soup } from 'lucide-react';
 
 export interface OnboardingPagerProps {
@@ -58,6 +58,7 @@ export function OnboardingPager({
 }: OnboardingPagerProps) {
   const [pageIndex, setPageIndex] = useState<number>(initialPage);
   const [pointerStart, setPointerStart] = useState<number | null>(null);
+  useEffect(() => { window.scrollTo(0, 0); }, [pageIndex]);
   const page = pages[pageIndex];
   const PageIcon = page.Icon;
   const finalPage = pageIndex === pages.length - 1;

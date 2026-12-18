@@ -1,6 +1,8 @@
 'use client';
 
 import { useState } from 'react';
+import { useScrollLock } from '@/lib/viewport';
+import { BodyPortal } from '@/components/body-portal';
 import { ArrowRight, Check, Copy, Heart, LoaderCircle, ShoppingBasket, Sparkles } from 'lucide-react';
 
 export const SETUP_STORES = ['Trader Joe’s', 'Whole Foods Market', 'Safeway', 'Target', 'Walmart', 'Kroger', 'Aldi', 'Costco', 'Local market', 'Other'];
@@ -32,6 +34,7 @@ export function HouseholdSetupSteps({
   const [goalEmoji, setGoalEmoji] = useState('✈️');
   const [goalTarget, setGoalTarget] = useState('');
   const [error, setError] = useState('');
+  useScrollLock();
   const steps: Step[] = ['invite', 'store', 'goal'];
   const index = steps.indexOf(step);
 
@@ -59,7 +62,7 @@ export function HouseholdSetupSteps({
     onFinish();
   };
 
-  return <div className="fixed inset-0 z-50 flex flex-col overflow-y-auto bg-[#FFF8EE] px-5 pb-[max(24px,env(safe-area-inset-bottom))] pt-[max(20px,env(safe-area-inset-top))]" data-testid="screen-household-setup-steps">
+  return <BodyPortal><div className="fit-visible z-50 flex flex-col overflow-y-auto bg-[#FFF8EE] px-5 pb-[max(24px,env(safe-area-inset-bottom))] pt-[max(20px,env(safe-area-inset-top))]" data-testid="screen-household-setup-steps">
     <div className="mx-auto flex w-full max-w-[440px] flex-1 flex-col">
       <div className="flex items-center justify-between">
         <div className="flex gap-1.5" aria-label={`Step ${index + 1} of 3`}>{steps.map((item, i) => <span key={item} className={`h-1.5 rounded-full transition-all ${i <= index ? 'w-8 bg-sunset-coral' : 'w-4 bg-sunset-sun/60'}`}/>)}</div>
@@ -110,7 +113,7 @@ export function HouseholdSetupSteps({
         </div>
       </section>}
     </div>
-  </div>;
+  </div></BodyPortal>;
 }
 
 export default HouseholdSetupSteps;

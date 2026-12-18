@@ -252,7 +252,7 @@ export function RecapShareSheet({ input, goal, onClose }: {
     <div className="mb-4 flex gap-1 rounded-full bg-sunset-sun/30 p-1" role="group" aria-label="Recap period">
       {(['week', 'month'] as const).map((value) => <button key={value} type="button" aria-pressed={period === value} onClick={() => setPeriod(value)} className={`min-h-10 flex-1 rounded-full text-xs font-bold ${period === value ? 'bg-card text-sunset-denim shadow-sm' : 'text-sunset-ocean'}`} data-testid={`button-recap-card-${value}`}>{value === 'week' ? 'This week' : 'This month'}</button>)}
     </div>
-    <div className="mx-auto aspect-[9/16] w-full max-w-[260px] overflow-hidden rounded-[22px] bg-sunset-denim shadow-lg" data-testid="img-recap-share-card">
+    <div className="mx-auto aspect-[9/16] w-full max-w-[min(260px,max(140px,calc((var(--app-height,100dvh)-360px)*9/16)))] overflow-hidden rounded-[22px] bg-sunset-denim shadow-lg" data-testid="img-recap-share-card">
       {image ? <img src={image.url} alt={`${content.heading} ${money(content.savedAmount)}`} className="h-full w-full object-cover"/> : <div className="grid h-full place-items-center text-sunset-sun">{error ? <p className="px-6 text-center text-xs">{error}</p> : <LoaderCircle className="animate-spin" size={26}/>}</div>}
     </div>
     <p className="mt-3 text-center text-[11px] leading-relaxed text-sunset-ocean">The card shows savings and wins only. Your budget and grocery list stay private.</p>

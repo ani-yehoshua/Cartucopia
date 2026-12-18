@@ -6,6 +6,8 @@ import { useExtractRecipePhoto } from '@/lib/api/client';
 import type { RecipePhotoExtraction } from '@/lib/api/client';
 import { Camera, Check, ChevronDown, ImagePlus, LoaderCircle, RotateCcw, X } from 'lucide-react';
 import { Form } from '@/components/ui/form';
+import { useScrollLock } from '@/lib/viewport';
+import { BodyPortal } from '@/components/body-portal';
 
 type RecipePhotoImportFlowProps = {
   onClose: () => void;
@@ -75,6 +77,7 @@ export function RecipePhotoImportFlow({ onClose, onSave }: RecipePhotoImportFlow
   ];
   const incomplete = missingFields.length > 0;
 
+  useScrollLock();
   useEffect(() => {
     closeButtonRef.current?.focus();
     const onKeyDown = (event: KeyboardEvent) => {
@@ -188,9 +191,9 @@ export function RecipePhotoImportFlow({ onClose, onSave }: RecipePhotoImportFlow
     setIncompleteConfirmed(false);
   };
 
-  return (
+  return (<BodyPortal>
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-sunset-denim/35 p-0 backdrop-blur-[3px] sm:items-center sm:p-5"
+      className="fit-visible z-50 flex items-end justify-center bg-sunset-denim/35 p-0 backdrop-blur-[3px] sm:items-center sm:p-5"
       data-testid="dialog-recipe-photo-import-backdrop"
       onMouseDown={event => {
         if (event.target === event.currentTarget && !extraction.isPending) onClose();
@@ -201,7 +204,7 @@ export function RecipePhotoImportFlow({ onClose, onSave }: RecipePhotoImportFlow
         aria-modal="true"
         aria-labelledby="recipe-import-title"
         aria-describedby="recipe-import-intro"
-        className="soft-shadow relative max-h-[94dvh] w-full overflow-y-auto rounded-t-[28px] border border-border bg-card p-5 sm:max-w-[690px] sm:rounded-[28px] sm:p-7"
+        className="soft-shadow relative max-h-[calc(var(--app-height,100dvh)*.94)] w-full overflow-y-auto rounded-t-[28px] border border-border bg-card p-5 sm:max-w-[690px] sm:rounded-[28px] sm:p-7"
         data-testid="dialog-recipe-photo-import"
       >
         <div className="pointer-events-none absolute -right-12 -top-16 h-44 w-44 rounded-full bg-sunset-sun-soft/70" />
@@ -413,6 +416,6 @@ export function RecipePhotoImportFlow({ onClose, onSave }: RecipePhotoImportFlow
           </Form>
         )}
       </section>
-    </div>
+    </div></BodyPortal>
   );
 }

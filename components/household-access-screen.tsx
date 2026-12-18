@@ -1,7 +1,7 @@
 'use client';
 
 import { apiUrl, webOrigin } from '@/lib/platform';
-import { useId, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react';
 import type {
   AuthUser,
   HouseholdStateEnvelope,
@@ -225,6 +225,7 @@ function EmailCodeSignIn({ onCancel }: { onCancel: () => void }) {
   const emailId = useId();
   const codeId = useId();
   const [step, setStep] = useState<'email' | 'code'>('email');
+  useEffect(() => { window.scrollTo(0, 0); }, [step]);
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
   const [pending, setPending] = useState(false);
@@ -395,6 +396,8 @@ export function HouseholdAccessScreen({
   const busy = pendingAction !== null;
   const joined = Boolean(household);
   const [emailSignIn, setEmailSignIn] = useState(startWithEmailSignIn);
+  // Each sign-in and setup screen opens at its top.
+  useEffect(() => { window.scrollTo(0, 0); }, [mode, emailSignIn]);
 
   const copy = {
     welcome: {

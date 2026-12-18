@@ -6,6 +6,7 @@ import { AlertTriangle, LogOut, Mail, Sparkles, Trash2, UserRound } from 'lucide
 import { useDeleteAccount } from '@/lib/api/client';
 import type { AuthUser, HouseholdSummary } from '@/lib/api/client';
 import { supabase } from '@/lib/supabase/client';
+import { revealOnMount } from '@/lib/viewport';
 
 const STORAGE = 'pantry-pal-v1';
 
@@ -101,7 +102,7 @@ export default function AccountPage({ user, household, onSignOut }: { user: Auth
       <CardTitle icon={<Trash2 size={18}/>} title="Delete account" note="Permanently remove your sign-in and everything that’s only yours: friends, meal posts, comments, and photos you kept."/>
       {!confirmingDelete ? <button onClick={() => setConfirmingDelete(true)} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-destructive/40 bg-card px-5 text-sm font-semibold text-destructive hover:bg-destructive/10" data-testid="button-account-delete">
         <Trash2 size={16}/>Delete my account
-      </button> : <div className="rounded-2xl border border-destructive/30 bg-destructive/10 p-4" role="alertdialog" aria-labelledby="account-delete-title" data-testid="panel-account-delete-confirm">
+      </button> : <div ref={revealOnMount} className="rounded-2xl border border-destructive/30 bg-destructive/10 p-4" role="alertdialog" aria-labelledby="account-delete-title" data-testid="panel-account-delete-confirm">
         <p id="account-delete-title" className="flex items-center gap-2 text-sm font-bold text-destructive"><AlertTriangle size={16}/>This can’t be undone.</p>
         <p className="mt-2 text-[12px] leading-relaxed text-foreground">{sharedHousehold
           ? `${household.name} stays with the ${household.memberCount - 1 === 1 ? 'other member' : `other ${household.memberCount - 1} members`}, along with the pantry, meals, and lists you share. You’ll just leave it.`

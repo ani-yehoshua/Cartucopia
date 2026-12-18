@@ -5,6 +5,7 @@ import { useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import type { PurchaseEvent } from '@/lib/food-history';
 import { BottomSheet } from '@/components/bottom-sheet';
+import { revealOnMount } from '@/lib/viewport';
 import { Form } from '@/components/ui/form';
 import {
   ArrowDownRight, ArrowUpRight, Camera, Check, ChevronDown,
@@ -152,7 +153,7 @@ export default function SpendingPage({ purchases, currentBudget, usualStore, onS
 
       {savedMessage && <div role="status" aria-live="polite" className="flex items-center gap-2 rounded-2xl border border-sunset-ocean/20 bg-sunset-success-soft px-4 py-3 text-[12px] font-semibold text-sunset-ocean" data-testid="status-purchase-saved"><Check size={16}/>{savedMessage}<button type="button" className="ml-auto rounded-full p-1 hover:bg-white/50" onClick={() => setSavedMessage('')} aria-label="Dismiss saved message" data-testid="button-dismiss-saved-message"><X size={14}/></button></div>}
 
-      {manualOpen && <section className="rounded-[25px] border border-sunset-sun/60 bg-card p-5 shadow-sm" data-testid="panel-manual-trip">
+      {manualOpen && <section ref={revealOnMount} className="rounded-[25px] border border-sunset-sun/60 bg-card p-5 shadow-sm" data-testid="panel-manual-trip">
         <div className="mb-4 flex items-start justify-between gap-3"><div><p className="text-[9px] font-extrabold uppercase tracking-[.18em] text-sunset-ocean">No paper trail? All good.</p><h2 className="serif mt-1 text-[22px]">Add a note to the ledger</h2></div><button type="button" onClick={closeManual} aria-label="Close manual trip form" className="rounded-full p-2 text-muted-foreground hover:bg-muted" data-testid="button-close-manual-trip"><X size={15}/></button></div>
         <Form {...manualForm}><form onSubmit={saveManual} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[1.2fr_1fr_1fr_1.4fr_auto] lg:items-end">
           <label className="text-[10px] font-bold uppercase tracking-[.12em] text-muted-foreground">Store<input maxLength={100} {...manualForm.register('store', { required: 'Add the store name.' })} className="field mt-1.5 h-10 text-[12px] normal-case tracking-normal" data-testid="input-manual-store"/>{manualForm.formState.errors.store && <span className="mt-1 block text-[10px] text-destructive">{manualForm.formState.errors.store.message}</span>}</label>

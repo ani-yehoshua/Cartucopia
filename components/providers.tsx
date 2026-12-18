@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { isNativeApp } from '@/lib/platform';
+import { installViewportSize } from '@/lib/viewport';
 
 export default function Providers({ children }: { children: ReactNode }) {
   const [queryClient] = useState(() => new QueryClient());
@@ -14,6 +15,7 @@ export default function Providers({ children }: { children: ReactNode }) {
     if (!('serviceWorker' in navigator) || process.env.NODE_ENV !== 'production' || isNativeApp) return;
     void navigator.serviceWorker.register('/sw.js', { scope: '/' });
   }, []);
+  useEffect(() => installViewportSize(), []);
   return (
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
