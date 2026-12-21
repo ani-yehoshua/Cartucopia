@@ -377,7 +377,7 @@ export const scanReceiptPhoto = route(async (req, res): Promise<void> => {
           role: "user",
           parts: [
             {
-              text: `Read this grocery receipt and return only one JSON object with this exact shape: {"store":"Trader Joe's","purchaseDate":"2026-12-14","subtotal":39.80,"total":42.37,"items":[{"name":"Baby spinach","quantity":1,"unitPrice":2.99,"lineTotal":2.99},{"name":"Bananas","quantity":2.1,"unitPrice":0.29,"lineTotal":0.61}]}. Use an ISO calendar date (YYYY-MM-DD). Use a numeric total that includes tax only when the receipt's final total is clearly labeled, and do not add up line items when no final total is visible. List each purchased product line once with a plain, readable product name (expand abbreviations like "ORG BNNA" to "Organic bananas" when obvious), quantity (count or weight), unit price, and line total after any line discount. Leave out tax, bag fees, deposits, coupons as separate lines, subtotal/total rows, and payment lines. Use null for any field that is absent or unreadable. Ignore payment card numbers, loyalty IDs, cashier names, addresses, phone numbers, and all other personal details. The photo is used for extraction only.`,
+              text: `Read this grocery receipt and return only one JSON object with this exact shape: {"store":"Trader Joe's","purchaseDate":"2026-12-14","subtotal":39.80,"total":42.37,"items":[{"name":"Baby spinach","receiptText":"BABY SPINACH","itemNumber":"288-08-0213","quantity":1,"unitPrice":2.99,"lineTotal":2.99},{"name":"Organic bananas","receiptText":"ORG BNNA","itemNumber":null,"quantity":2.1,"unitPrice":0.29,"lineTotal":0.61}]}. Use an ISO calendar date (YYYY-MM-DD). Use a numeric total that includes tax only when the receipt's final total is clearly labeled, and do not add up line items when no final total is visible. List each purchased product line once with a plain, readable product name (expand abbreviations like "ORG BNNA" to "Organic bananas" when obvious), the line's product text exactly as printed in receiptText, the item number printed on that line in itemNumber (for example Target's DPCI like 288-08-0004, or a UPC/SKU; null when the line has none), quantity (count or weight), unit price, and line total after any line discount. Leave out tax, bag fees, deposits, coupons as separate lines, subtotal/total rows, and payment lines. Use null for any field that is absent or unreadable. Ignore payment card numbers, loyalty IDs, cashier names, addresses, phone numbers, and all other personal details. The photo is used for extraction only.`,
             },
             {
               inlineData: {
@@ -445,7 +445,15 @@ export const scanReceiptPhoto = route(async (req, res): Promise<void> => {
           : 1;
         const lineTotal = money(line.lineTotal) ?? (unitPrice !== null ? Math.round(unitPrice * quantity * 100) / 100 : null);
         if (!name || lineTotal === null) return [];
-        return [{ name, quantity, unitPrice, lineTotal }];
+        const receiptText = typeof line.receiptText === "string" ? line.receiptText.replace(/\s+/g, " ").trim().slice(0, 120) : "";
+        const itemNumber = typeof line.itemNumber === "string" || typeof line.itemNumber === "number"
+          ? String(line.itemNumber).replace(/[^0-9A-Za-z-]/g, "").slice(0, 24)
+          : "";
+        return [{
+          name, quantity, unitPrice, lineTotal,
+          ...(receiptText ? { receiptText } : {}),
+          ...(/\d{4}/.test(itemNumber.replace(/-/g, "")) ? { itemNumber } : {}),
+        }];
       })
       .slice(0, 80);
 

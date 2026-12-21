@@ -132,3 +132,13 @@ test("the household's list of stores survives loading and merging", () => {
   const merged = normalizeHouseholdData(mergeHouseholdState(data, { ...data, prefs: { store: "Target", weeklyBudget: 80 } }));
   assert.deepEqual((merged?.prefs as { stores?: string[] }).stores, ["Target", "Costco"]);
 });
+
+test("remembered receipt names merge, newest fix winning", () => {
+  const base = { pantry: [], meals: [], groceries: [], prefs: { store: "Target", weeklyBudget: 90 } };
+  const merged = mergeHouseholdState(
+    { ...base, receiptNames: [{ key: "target|#288080004", name: "Organic bananas", learnedAt: "2026-12-21T00:00:00.000Z" }, { key: "target|lacroix lime", name: "Sparkling water", learnedAt: "2026-12-20T00:00:00.000Z" }] },
+    { ...base, receiptNames: [{ key: "target|#288080004", name: "Bananas", learnedAt: "2026-12-01T00:00:00.000Z" }] },
+  ) as { receiptNames: { key: string; name: string }[] };
+  assert.deepEqual(merged.receiptNames.map((entry) => entry.name).sort(), ["Organic bananas", "Sparkling water"]);
+  assert.deepEqual(normalizeHouseholdData({ ...base })?.receiptNames, []);
+});

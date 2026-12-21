@@ -4,12 +4,13 @@ import { BodyPortal } from '@/components/body-portal';
 import { forwardRef, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { useRequestReceiptPhotoUpload, useScanReceiptPhoto } from '@/lib/api/client';
 import type { ReceiptScanResult } from '@/lib/api/client';
-import { Check, CircleAlert, Loader2, Plus, ReceiptText, RotateCcw, Trash2, X } from 'lucide-react';
+import { Check, CircleAlert, ExternalLink, Loader2, Plus, ReceiptText, RotateCcw, Sparkles, Trash2, X } from 'lucide-react';
 import { BottomSheet } from '@/components/bottom-sheet';
 import type { FreshnessItem, PurchaseEvent } from '@/lib/food-history';
 import { likelyTripFor, suggestMatches } from '@/lib/receipt-matching';
 import type { LineMatch, ReceiptLine, ReceiptReview, ReceiptSummary } from '@/lib/receipt-matching';
 import { friendlyApiError } from '@/lib/api-error';
+import { rememberedName, storeItemSearchUrl, type ReceiptNameEntry } from '@/lib/receipt-names';
 
 export interface ReceiptScanFlowHandle { open: () => void }
 
@@ -17,11 +18,13 @@ interface ReceiptScanFlowProps {
   pantry: (FreshnessItem & { isDemo?: boolean })[];
   purchases: PurchaseEvent[];
   weeklyBudget: number;
+  /** Names the household gave receipt lines before. */
+  receiptNames: ReceiptNameEntry[];
   isFood: (name: string) => boolean;
   onSave: (review: ReceiptReview) => ReceiptSummary;
 }
 
-type DraftLine = ReceiptLine & { touched: boolean; lineTotalText: string };
+type DraftLine = ReceiptLine & { touched: boolean; lineTotalText: string; remembered?: boolean };
 type Draft = {
   store: string;
   purchaseDate: string;
@@ -83,7 +86,7 @@ const humanError = (error: unknown, fallback: string) =>
  * read for line items and then dropped, unless someone ticks "Keep a copy".
  */
 export const ReceiptScanFlow = forwardRef<ReceiptScanFlowHandle, ReceiptScanFlowProps>(function ReceiptScanFlow(
-  { pantry, purchases, weeklyBudget, isFood, onSave },
+  { pantry, purchases, weeklyBudget, receiptNames, isFood, onSave },
   ref,
 ) {
   const scan = useScanReceiptPhoto();
@@ -122,10 +125,16 @@ export const ReceiptScanFlow = forwardRef<ReceiptScanFlowHandle, ReceiptScanFlow
         onSuccess: (result: ReceiptScanResult) => {
           const purchaseDate = result.purchaseDate ?? todayKey();
           const tripId = likelyTripFor(purchases, purchaseDate)?.id ?? '';
-          const base: DraftLine[] = (result.items ?? []).map(item => ({
-            id: crypto.randomUUID(), name: item.name, quantity: item.quantity, unitPrice: item.unitPrice,
-            lineTotal: item.lineTotal, lineTotalText: item.lineTotal.toFixed(2), match: { kind: 'new' }, touched: false,
-          }));
+          const base: DraftLine[] = (result.items ?? []).map(item => {
+            // A name someone in the household gave this line before beats the scan's guess.
+            const remembered = rememberedName(receiptNames, result.store ?? '', item);
+            const name = remembered ?? item.name;
+            return {
+              id: crypto.randomUUID(), name, suggestedName: name, quantity: item.quantity, unitPrice: item.unitPrice,
+              lineTotal: item.lineTotal, lineTotalText: item.lineTotal.toFixed(2), match: { kind: 'new' }, touched: false,
+              receiptText: item.receiptText, itemNumber: item.itemNumber, remembered: remembered !== undefined,
+            };
+          });
           setKeepCopy(false);
           setSaveError('');
           setDraft({
@@ -174,7 +183,7 @@ export const ReceiptScanFlow = forwardRef<ReceiptScanFlowHandle, ReceiptScanFlow
       store: draft.store,
       purchaseDate: draft.purchaseDate,
       total: totalValue,
-      lines: draft.lines.map(line => ({ id: line.id, name: line.name.trim(), quantity: line.quantity, unitPrice: line.unitPrice, lineTotal: Math.round(Number(line.lineTotalText) * 100) / 100, match: line.match })),
+      lines: draft.lines.map(line => ({ id: line.id, name: line.name.trim(), quantity: line.quantity, unitPrice: line.unitPrice, lineTotal: Math.round(Number(line.lineTotalText) * 100) / 100, match: line.match, receiptText: line.receiptText, itemNumber: line.itemNumber, suggestedName: line.suggestedName })),
       replacePurchaseId: draft.tripId || undefined,
       receiptUploadId,
       weeklyBudget,
@@ -195,7 +204,7 @@ export const ReceiptScanFlow = forwardRef<ReceiptScanFlowHandle, ReceiptScanFlow
 
     {draft && <BottomSheet title="Let’s check the slip" onClose={close}>
       <div className="space-y-4" data-testid="sheet-receipt-review">
-        <p className="-mt-3 text-[11px] leading-relaxed text-muted-foreground">Fix anything we misread, then each line lands on the right pantry item with what you actually paid.</p>
+        <p className="-mt-3 text-[11px] leading-relaxed text-muted-foreground">Fix anything we misread, then each line lands on the right pantry item with what you actually paid. Names you fix are remembered for next time.</p>
         <div className="grid grid-cols-2 gap-2.5">
           <label className="col-span-2 text-[10px] font-bold uppercase tracking-[.12em] text-muted-foreground">Store<input value={draft.store} maxLength={100} onChange={e => setDraft({ ...draft, store: e.target.value })} placeholder="Where was this?" className="field mt-1 h-10 text-[13px] normal-case tracking-normal" data-testid="input-receipt-store"/></label>
           <label className="text-[10px] font-bold uppercase tracking-[.12em] text-muted-foreground">Date<input type="date" value={draft.purchaseDate} onChange={e => setDraft({ ...draft, purchaseDate: e.target.value })} className="field mt-1 h-10 text-[12px] normal-case tracking-normal" data-testid="input-receipt-date"/></label>
@@ -233,6 +242,11 @@ export const ReceiptScanFlow = forwardRef<ReceiptScanFlowHandle, ReceiptScanFlow
                     {realPantry.length > 0 && <optgroup label="Already in the pantry">{realPantry.map(item => { const v = `pantry:${item.id}`; return <option key={v} value={v} disabled={v !== value && usedTargets.has(v)}>{item.name}{item.paidPrice !== undefined ? ' (has a real price)' : ''}</option>; })}</optgroup>}
                   </select>
                 </div>
+                {(line.receiptText || line.itemNumber || line.remembered) && <div className="mt-1.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 px-1 text-[9.5px] text-muted-foreground" data-testid={`text-line-source-${line.id}`}>
+                  {line.remembered && line.name === line.suggestedName && <span className="inline-flex items-center gap-1 rounded-full bg-sunset-success-soft px-2 py-0.5 font-semibold text-sunset-ocean"><Sparkles size={10}/>Your name from last time</span>}
+                  {(line.receiptText || line.itemNumber) && <span className="min-w-0 truncate font-mono tracking-tight">{[line.receiptText, line.itemNumber && `#${line.itemNumber}`].filter(Boolean).join(' · ')}</span>}
+                  {storeItemSearchUrl(draft.store, line.itemNumber) && <a href={storeItemSearchUrl(draft.store, line.itemNumber)} target="_blank" rel="noopener noreferrer" className="inline-flex shrink-0 items-center gap-1 font-semibold text-sunset-ocean underline underline-offset-2" data-testid={`link-line-lookup-${line.id}`}>Look it up at Target<ExternalLink size={10}/></a>}
+                </div>}
               </li>;
             })}
           </ul>

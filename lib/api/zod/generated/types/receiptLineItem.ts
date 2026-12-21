@@ -24,4 +24,14 @@ export interface ReceiptLineItem {
   unitPrice: number | null;
   /** @minimum 0 */
   lineTotal: number;
+  /**
+   * The line exactly as printed (e.g. "GG ORG BNNA"), used to remember the household's own name for it.
+   * @maxLength 120
+   */
+  receiptText?: string;
+  /**
+   * The item number printed on the line, such as Target's DPCI (e.g. "288-08-0004"), when there is one.
+   * @maxLength 24
+   */
+  itemNumber?: string;
 }

@@ -86,6 +86,18 @@ function mergePriceHistory(localValue: unknown, sharedValue: unknown): JsonRecor
   return [...byKey.values()];
 }
 
+/** Remembered receipt names: one per key, the most recently taught wins. */
+function mergeReceiptNames(localValue: unknown, sharedValue: unknown): JsonRecord[] {
+  const byKey = new Map<string, JsonRecord>();
+  for (const item of [...asList(sharedValue), ...asList(localValue)]) {
+    const key = typeof item.key === "string" ? item.key : "";
+    if (!key || typeof item.name !== "string") continue;
+    const existing = byKey.get(key);
+    if (!existing || String(item.learnedAt ?? "") > String(existing.learnedAt ?? "")) byKey.set(key, item);
+  }
+  return [...byKey.values()].slice(-500);
+}
+
 function mergeListPreferLocal(
   localValue: unknown,
   sharedValue: unknown,
@@ -135,6 +147,7 @@ export function mergeHouseholdState(
     savingsGoals: mergeList(local.savingsGoals, shared.savingsGoals, byIdOrName),
     celebrations: mergeCelebrations(local.celebrations, shared.celebrations, false),
     priceHistory: mergePriceHistory(local.priceHistory, shared.priceHistory),
+    receiptNames: mergeReceiptNames(local.receiptNames, shared.receiptNames),
     hiddenStarterMealIds: [...new Set([
       ...(Array.isArray(local.hiddenStarterMealIds) ? local.hiddenStarterMealIds.filter((id): id is string => typeof id === "string") : []),
       ...(Array.isArray(shared.hiddenStarterMealIds) ? shared.hiddenStarterMealIds.filter((id): id is string => typeof id === "string") : []),
@@ -173,6 +186,7 @@ export function mergeHouseholdStatePreferLocal(
     savingsGoals: mergeListPreferLocal(local.savingsGoals, shared.savingsGoals, byIdOrName),
     celebrations: mergeCelebrations(local.celebrations, shared.celebrations, true),
     priceHistory: mergePriceHistory(local.priceHistory, shared.priceHistory),
+    receiptNames: mergeReceiptNames(local.receiptNames, shared.receiptNames),
     hiddenStarterMealIds: [...new Set([
       ...(Array.isArray(local.hiddenStarterMealIds) ? local.hiddenStarterMealIds.filter((id): id is string => typeof id === "string") : []),
       ...(Array.isArray(shared.hiddenStarterMealIds) ? shared.hiddenStarterMealIds.filter((id): id is string => typeof id === "string") : []),
@@ -232,6 +246,7 @@ export function normalizeHouseholdData(value: unknown): Record<string, unknown> 
     demoSession: parsed.demoSession && typeof parsed.demoSession === "object" ? parsed.demoSession : null,
     celebrations: list("celebrations"),
     priceHistory: list("priceHistory"),
+    receiptNames: list("receiptNames"),
     bestNoWasteStreak: typeof parsed.bestNoWasteStreak === "number" && parsed.bestNoWasteStreak >= 0 ? parsed.bestNoWasteStreak : 0,
   };
 }

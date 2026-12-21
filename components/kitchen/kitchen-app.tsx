@@ -62,6 +62,7 @@ import AccountPage from '@/components/kitchen/account-page';
 import { LeaveHousehold } from '@/components/leave-household';
 import { ReceiptScanFlow, type ReceiptScanFlowHandle } from '@/components/receipt-scan-flow';
 import { applyReceipt, receiptPriceFor, type PriceHistoryEntry, type ReceiptReview } from '@/lib/receipt-matching';
+import { learnReceiptNames, type ReceiptNameEntry } from '@/lib/receipt-names';
 import { acceptDecision, isLoggableSwap, swapToCheaper } from '@/lib/grocery-swaps';
 import type { MealSuggestion } from '@/lib/api/client';
 import {
@@ -107,6 +108,8 @@ type AppData = {
   bestNoWasteStreak: number;
   /** One entry per item, from receipts; grocery estimates prefer it. */
   priceHistory: PriceHistoryEntry[];
+  /** Names the household gave receipt lines (see lib/receipt-names.ts). */
+  receiptNames?: ReceiptNameEntry[];
 };
 
 const STORAGE = 'pantry-pal-v1';
@@ -300,6 +303,7 @@ function loadData(): AppData {
         celebrations: Array.isArray(parsed.celebrations) ? parsed.celebrations : [],
         bestNoWasteStreak: typeof parsed.bestNoWasteStreak === 'number' ? parsed.bestNoWasteStreak : 0,
         priceHistory: Array.isArray(parsed.priceHistory) ? parsed.priceHistory : [],
+        receiptNames: Array.isArray(parsed.receiptNames) ? parsed.receiptNames : [],
       };
     }
   } catch { /* use the calm starter shelf if storage is unavailable */ }
@@ -1785,7 +1789,9 @@ export function KitchenShell(){
       review,
       {describe:name=>({category:categoryGuess(name),iconKey:iconKeyFor(name)}),newId:()=>crypto.randomUUID()},
     );
-    updateAppData({...current,...state});
+    // Names someone fixed on this receipt come back already fixed next time.
+    const receiptNames=learnReceiptNames(current.receiptNames??[],review.store,review.lines,new Date().toISOString());
+    updateAppData({...current,...state,receiptNames});
     return summary;
   },[updateAppData]);
   const savePurchase=useCallback((purchase:PurchaseEvent,replacePurchaseId?:string)=>{
@@ -2264,7 +2270,7 @@ export function KitchenShell(){
     <LeaveHousehold household={household} userId={auth.user!.id} inviteCode={inviteCode} onCancel={dismissInvite}/>
   </div></Modal>}
   {showSetup&&<HouseholdSetupSteps householdName={household.name} memberCount={household.memberCount} inviteUrl={inviteUrl} invitePending={createInviteMutation.isPending} inviteError={inviteError} inviteNotice={inviteNotice} onCreateInvite={createHouseholdInvite} stores={householdStores(data.prefs)} weeklyBudget={data.prefs.weeklyBudget} onSavePrefs={prefs=>updateAppData({...dataRef.current,prefs:prefsForStores({...dataRef.current.prefs,weeklyBudget:prefs.weeklyBudget},prefs.stores)})} onSaveGoal={goal=>{const current=dataRef.current;if(current.savingsGoals.length>=3)return;updateAppData({...current,savingsGoals:[...current.savingsGoals,{id:crypto.randomUUID(),name:goal.name,emoji:goal.emoji,targetAmount:goal.targetAmount,createdAt:new Date().toISOString(),isActive:!current.savingsGoals.some(item=>item.isActive),includeTargetOnRecap:false}]});}} onFinish={finishSetup}/>}
-  <ReceiptScanFlow ref={receiptFlowRef} pantry={data.pantry} purchases={data.purchases} weeklyBudget={data.prefs.weeklyBudget} isFood={name=>categoryGuess(name)!=='Household'} onSave={saveReceipt}/>
+  <ReceiptScanFlow ref={receiptFlowRef} pantry={data.pantry} purchases={data.purchases} weeklyBudget={data.prefs.weeklyBudget} receiptNames={data.receiptNames??[]} isFood={name=>categoryGuess(name)!=='Household'} onSave={saveReceipt}/>
   {celebrationsOn&&!showSetup&&activeCelebration&&<BodyPortal><CelebrationOverlay key={activeCelebration.key} celebration={activeCelebration} onDismiss={()=>markCelebrationsSeen([activeCelebration.key])}/></BodyPortal>}
   </AppShell></RoutedErrorBoundary>
 }

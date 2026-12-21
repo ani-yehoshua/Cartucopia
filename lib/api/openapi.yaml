@@ -1350,6 +1350,14 @@ components:
         lineTotal:
           type: number
           minimum: 0
+        receiptText:
+          type: string
+          maxLength: 120
+          description: The line exactly as printed (e.g. "GG ORG BNNA"), used to remember the household's own name for it.
+        itemNumber:
+          type: string
+          maxLength: 24
+          description: The item number printed on the line, such as Target's DPCI (e.g. "288-08-0004"), when there is one.
       required: [name, quantity, unitPrice, lineTotal]
     RecipePhotoExtraction:
       type: object

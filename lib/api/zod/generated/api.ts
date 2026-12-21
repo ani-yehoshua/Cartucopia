@@ -275,6 +275,10 @@ export const scanReceiptPhotoResponseItemsItemUnitPriceMin = 0;
 
 export const scanReceiptPhotoResponseItemsItemLineTotalMin = 0;
 
+export const scanReceiptPhotoResponseItemsItemReceiptTextMax = 120;
+
+export const scanReceiptPhotoResponseItemsItemItemNumberMax = 24;
+
 export const scanReceiptPhotoResponseItemsMax = 80;
 
 export const ScanReceiptPhotoResponse = zod
@@ -301,6 +305,20 @@ export const ScanReceiptPhotoResponse = zod
             lineTotal: zod
               .number()
               .min(scanReceiptPhotoResponseItemsItemLineTotalMin),
+            receiptText: zod
+              .string()
+              .max(scanReceiptPhotoResponseItemsItemReceiptTextMax)
+              .optional()
+              .describe(
+                'The line exactly as printed (e.g. "GG ORG BNNA"), used to remember the household\'s own name for it.',
+              ),
+            itemNumber: zod
+              .string()
+              .max(scanReceiptPhotoResponseItemsItemItemNumberMax)
+              .optional()
+              .describe(
+                'The item number printed on the line, such as Target\'s DPCI (e.g. "288-08-0004"), when there is one.',
+              ),
           })
           .describe("One purchased line read from a receipt."),
       )

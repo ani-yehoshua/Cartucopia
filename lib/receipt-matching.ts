@@ -9,6 +9,11 @@ export interface ReceiptLine {
   unitPrice: number | null;
   lineTotal: number;
   match: LineMatch;
+  /** As printed on the receipt, and the item number on that line, for remembering names. */
+  receiptText?: string;
+  itemNumber?: string;
+  /** The name the scan or an earlier fix suggested, so a rename can be remembered. */
+  suggestedName?: string;
 }
 
 /**
