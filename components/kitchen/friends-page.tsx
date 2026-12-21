@@ -1,5 +1,6 @@
 'use client';
 
+import { friendlyApiError } from '@/lib/api-error';
 import { PrivatePhoto } from "@/components/private-photo";
 import { webOrigin } from "@/lib/platform";
 import { useMemo, useRef, useState } from "react";
@@ -83,7 +84,7 @@ const cx = (...classes: Array<string | false | undefined>) => classes.filter(Boo
 const dateLabel = (date: string) =>
   new Date(date).toLocaleDateString(undefined, { month: "short", day: "numeric" });
 const friendlyError = (error: unknown) =>
-  error instanceof Error ? error.message : "That didn’t go through. Please try again.";
+  friendlyApiError(error, "That didn’t go through. Please try again.");
 
 function Button({
   children,

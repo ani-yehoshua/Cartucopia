@@ -1,6 +1,6 @@
 import "server-only";
 import { route } from "@/lib/server/http";
-import { gemini, GEMINI_TEXT_MODEL, GEMINI_VISION_MODEL } from "@/lib/server/gemini";
+import { gemini, GEMINI_BUSY_MESSAGE, GEMINI_TEXT_MODEL, GEMINI_VISION_MODEL, geminiBusy } from "@/lib/server/gemini";
 import {
   ScanPantryPhotoBody,
   ScanPantryPhotoResponse,
@@ -98,6 +98,7 @@ export const scanPantryPhoto = route(async (req, res): Promise<void> => {
     res.json(items.slice(0, 30));
   } catch (error) {
     req.log.error({ err: error }, "Pantry photo scan failed");
+    if (geminiBusy(error)) { res.status(503).json({ error: GEMINI_BUSY_MESSAGE }); return; }
     res.status(502).json({ error: "We couldn't read that photo. Try a brighter, closer picture." });
   }
 });
@@ -146,6 +147,7 @@ export const suggestMeals = route(async (req, res): Promise<void> => {
     res.json(meals.slice(0, 4));
   } catch (error) {
     req.log.error({ err: error }, "Meal suggestions failed");
+    if (geminiBusy(error)) { res.status(503).json({ error: GEMINI_BUSY_MESSAGE }); return; }
     res.status(502).json({ error: "Meal ideas are taking a little break. Please try again." });
   }
 });
@@ -238,6 +240,7 @@ export const remixPlannedMeal = route(async (req, res): Promise<void> => {
     res.json(suggestion);
   } catch (error) {
     req.log.error({ err: error }, "Planned meal remix failed");
+    if (geminiBusy(error)) { res.status(503).json({ error: GEMINI_BUSY_MESSAGE }); return; }
     res.status(502).json({ error: "We couldn't find a different dish right now. Please try again." });
   }
 });
@@ -339,6 +342,7 @@ export const extractRecipePhoto = route(async (req, res): Promise<void> => {
     res.json(extraction);
   } catch (error) {
     req.log.error({ err: error }, "Recipe photo extraction failed");
+    if (geminiBusy(error)) { res.status(503).json({ error: GEMINI_BUSY_MESSAGE }); return; }
     res.status(502).json({ error: "We couldn't read that recipe just now. Try a brighter photo or enter it by hand." });
   }
 });
@@ -449,6 +453,7 @@ export const scanReceiptPhoto = route(async (req, res): Promise<void> => {
     res.json({ ...result, purchaseDate });
   } catch (error) {
     req.log.error({ err: error }, "Receipt photo scan failed");
+    if (geminiBusy(error)) { res.status(503).json({ error: GEMINI_BUSY_MESSAGE }); return; }
     res.status(502).json({ error: "We couldn't read that receipt just now. Try a clearer photo or enter the total by hand." });
   }
 });

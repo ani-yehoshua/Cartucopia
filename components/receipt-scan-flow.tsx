@@ -9,6 +9,7 @@ import { BottomSheet } from '@/components/bottom-sheet';
 import type { FreshnessItem, PurchaseEvent } from '@/lib/food-history';
 import { likelyTripFor, suggestMatches } from '@/lib/receipt-matching';
 import type { LineMatch, ReceiptLine, ReceiptReview, ReceiptSummary } from '@/lib/receipt-matching';
+import { friendlyApiError } from '@/lib/api-error';
 
 export interface ReceiptScanFlowHandle { open: () => void }
 
@@ -75,7 +76,7 @@ async function prepareReceiptPhoto(file: File): Promise<{ blob: Blob; base64: st
 }
 
 const humanError = (error: unknown, fallback: string) =>
-  error && typeof error === 'object' && 'message' in error && typeof error.message === 'string' && error.message ? error.message : fallback;
+  friendlyApiError(error, fallback);
 
 /**
  * Receipt capture shared by the pantry, shop, and spending screens. The photo is

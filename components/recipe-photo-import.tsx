@@ -8,6 +8,7 @@ import { Camera, Check, ChevronDown, ImagePlus, LoaderCircle, RotateCcw, X } fro
 import { Form } from '@/components/ui/form';
 import { useScrollLock } from '@/lib/viewport';
 import { BodyPortal } from '@/components/body-portal';
+import { friendlyApiError } from '@/lib/api-error';
 
 type RecipePhotoImportFlowProps = {
   onClose: () => void;
@@ -35,8 +36,7 @@ const imageTypes = ['image/jpeg', 'image/png', 'image/webp'];
 const maxBase64Length = 4_500_000;
 
 function errorMessage(error: unknown) {
-  if (error instanceof Error && error.message) return error.message;
-  return 'We couldn’t read that recipe just now. Try another photo in brighter light.';
+  return friendlyApiError(error, 'We couldn’t read that recipe just now. Try another photo in brighter light.');
 }
 
 function linesToList(value: string) {

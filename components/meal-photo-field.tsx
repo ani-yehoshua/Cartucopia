@@ -4,6 +4,7 @@ import { apiUrl, isNativeApp } from '@/lib/platform';
 import { useRef, useState } from 'react';
 import { useUploadMealPhoto } from '@/lib/api/client';
 import { ImagePlus, LoaderCircle, X } from 'lucide-react';
+import { friendlyApiError } from '@/lib/api-error';
 
 const imageTypes = ['image/jpeg', 'image/png', 'image/webp'];
 const maxBase64Length = 4_500_000;
@@ -70,7 +71,7 @@ export function MealPhotoField({ value, onChange, onBusyChange }: MealPhotoField
       const saved = await upload.mutateAsync({ data: { imageData, mimeType: 'image/jpeg' } });
       onChange(saved.imageUrl);
     } catch (e) {
-      setError(e instanceof Error && e.message ? e.message : 'We couldn’t save that photo just now.');
+      setError(friendlyApiError(e, 'We couldn’t save that photo just now.'));
     } finally {
       onBusyChange?.(false);
       if (input.current) input.current.value = '';
