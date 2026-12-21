@@ -13,7 +13,7 @@ const root = path.resolve(import.meta.dirname, '..');
 export default defineConfig(({ mode }) => {
   // Same .env.local the website uses; only public values are read.
   const env = { ...loadEnv(mode, root, ['NEXT_PUBLIC_', 'CARTUCOPIA_']), ...process.env };
-  const apiOrigin = env.CARTUCOPIA_API_ORIGIN ?? 'https://cartucopia.vercel.app';
+  const apiOrigin = env.CARTUCOPIA_API_ORIGIN ?? 'https://www.cartucopiaapp.com';
   const publicEnv = {
     NODE_ENV: mode === 'development' ? 'development' : 'production',
     NEXT_PUBLIC_API_ORIGIN: apiOrigin,

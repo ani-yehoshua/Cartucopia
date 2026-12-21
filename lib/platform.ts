@@ -9,7 +9,7 @@
  */
 import { useEffect, useState } from 'react';
 
-/** The Cartucopia server, e.g. https://cartucopia.vercel.app; empty on the website. */
+/** The Cartucopia server, e.g. https://www.cartucopiaapp.com; empty on the website. */
 export const API_ORIGIN = (process.env.NEXT_PUBLIC_API_ORIGIN ?? '').replace(/\/+$/, '');
 
 /** True inside the installed App Store app. */

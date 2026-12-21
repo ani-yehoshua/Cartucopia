@@ -10,7 +10,7 @@
 #   Variables (public values, the same ones Vercel has)
 #     NEXT_PUBLIC_SUPABASE_URL
 #     NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
-#     CARTUCOPIA_API_ORIGIN             optional; defaults to https://cartucopia.vercel.app
+#     CARTUCOPIA_API_ORIGIN             optional; defaults to https://www.cartucopiaapp.com
 #
 # Signing is automatic: Xcode uses the API key to create and renew the
 # certificate and profile, so there are no certificate files to manage.
@@ -49,7 +49,7 @@ jobs:
         env:
           NEXT_PUBLIC_SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL }}
           NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
-          CARTUCOPIA_API_ORIGIN: ${{ vars.CARTUCOPIA_API_ORIGIN || 'https://cartucopia.vercel.app' }}
+          CARTUCOPIA_API_ORIGIN: ${{ vars.CARTUCOPIA_API_ORIGIN || 'https://www.cartucopiaapp.com' }}
         run: npm run ios:sync
 
       - name: Write the App Store Connect key

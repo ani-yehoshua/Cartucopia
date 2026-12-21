@@ -1,6 +1,6 @@
 # Cartucopia on the App Store
 
-The iPhone app is the same kitchen as the website, wrapped with Capacitor. Its screens are bundled inside the app; it signs in with email codes and talks to the API at `https://cartucopia.vercel.app`. It is free with nothing to buy, so Apple's in-app purchase system never applies.
+The iPhone app is the same kitchen as the website, wrapped with Capacitor. Its screens are bundled inside the app; it signs in with email codes and talks to the API at `https://www.cartucopiaapp.com`. It is free with nothing to buy, so Apple's in-app purchase system never applies.
 
 Builds run on GitHub's Macs, so no Mac is needed.
 
@@ -32,7 +32,7 @@ Changing what the app shows needs a new build. Server-only changes (API, databas
 
 ## What to enter in App Store Connect
 
-- **Privacy Policy URL:** `https://cartucopia.vercel.app/privacy` · **Support URL:** `https://cartucopia.vercel.app/support`
+- **Privacy Policy URL:** `https://www.cartucopiaapp.com/privacy` · **Support URL:** `https://www.cartucopiaapp.com/support`
 - **Category:** Food & Drink · **Price:** Free · **Age rating:** friends can post meals and comment, so answer the questionnaire's user-generated-content questions with that in mind (there are no public profiles or open chat).
 - **App Privacy** ("nutrition label"). Data is not used for tracking. Collected and linked to the user, for App Functionality only:
   - Contact Info → Email Address
