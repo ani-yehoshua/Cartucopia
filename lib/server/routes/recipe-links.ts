@@ -1,7 +1,7 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { route } from "@/lib/server/http";
-import { gemini, GEMINI_VISION_MODEL } from "@/lib/server/gemini";
+import { generateContent, GEMINI_VISION_MODEL } from "@/lib/server/gemini";
 import { savePublicPhoto as storePublicPhoto } from "@/lib/server/storage";
 import { ImportRecipeLinkBody, ImportRecipeLinkResponse, UploadMealPhotoBody, UploadMealPhotoResponse } from "@/lib/api/zod";
 import {
@@ -62,7 +62,7 @@ async function readOEmbed(platform: Platform, url: URL): Promise<OEmbed | null> 
 }
 
 async function readCaptionWithAi(caption: string, hint: string): Promise<Partial<LinkRecipe> | null> {
-  const response = await gemini().models.generateContent({
+  const response = await generateContent({
     model: GEMINI_VISION_MODEL,
     contents: [{
       role: "user",
@@ -71,7 +71,7 @@ async function readCaptionWithAi(caption: string, hint: string): Promise<Partial
       }],
     }],
     config: { responseMimeType: "application/json" },
-  });
+  }, { budgetMs: 30_000 }); // the page fetch and photo copy share this request's 60 seconds
   const text = (response.text ?? "").trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
   const raw = JSON.parse(text) as Record<string, unknown>;
   if (!raw || typeof raw !== "object") return null;

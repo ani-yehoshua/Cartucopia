@@ -1,6 +1,6 @@
 import "server-only";
 import { route } from "@/lib/server/http";
-import { gemini, GEMINI_BUSY_MESSAGE, GEMINI_TEXT_MODEL, GEMINI_VISION_MODEL, geminiBusy } from "@/lib/server/gemini";
+import { generateContent, GEMINI_BUSY_MESSAGE, GEMINI_TEXT_MODEL, GEMINI_VISION_MODEL, geminiBusy } from "@/lib/server/gemini";
 import {
   ScanPantryPhotoBody,
   ScanPantryPhotoResponse,
@@ -73,7 +73,7 @@ export const scanPantryPhoto = route(async (req, res): Promise<void> => {
   }
 
   try {
-    const response = await gemini().models.generateContent({
+    const response = await generateContent({
       model: GEMINI_VISION_MODEL,
       contents: [
         {
@@ -128,7 +128,7 @@ export const suggestMeals = route(async (req, res): Promise<void> => {
   }
 
   try {
-    const response = await gemini().models.generateContent({
+    const response = await generateContent({
       model: GEMINI_TEXT_MODEL,
       contents: [
         {
@@ -185,7 +185,7 @@ export const remixPlannedMeal = route(async (req, res): Promise<void> => {
   }
 
   try {
-    const response = await gemini().models.generateContent({
+    const response = await generateContent({
       model: GEMINI_TEXT_MODEL,
       contents: [
         {
@@ -268,7 +268,7 @@ export const extractRecipePhoto = route(async (req, res): Promise<void> => {
   }
 
   try {
-    const response = await gemini().models.generateContent({
+    const response = await generateContent({
       model: GEMINI_VISION_MODEL,
       contents: [
         {
@@ -370,7 +370,7 @@ export const scanReceiptPhoto = route(async (req, res): Promise<void> => {
   }
 
   try {
-    const response = await gemini().models.generateContent({
+    const response = await generateContent({
       model: GEMINI_VISION_MODEL,
       contents: [
         {
