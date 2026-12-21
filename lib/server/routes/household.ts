@@ -1,15 +1,18 @@
 import "server-only";
 import { route, type ApiRequest, type ApiResponse } from "@/lib/server/http";
 import { createHash, randomBytes } from "node:crypto";
-import { and, eq, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNull, ne, sql } from "drizzle-orm";
 import {
   CreateHouseholdBody,
+  CreateHouseholdInviteBody,
   CreateHouseholdInviteResponse,
   CreateHouseholdResponse,
   GetHouseholdResponse,
   GetHouseholdStateResponse,
   JoinHouseholdBody,
   JoinHouseholdResponse,
+  LeaveHouseholdBody,
+  LeaveHouseholdResponse,
   UpdateHouseholdStateBody,
   UpdateHouseholdStateResponse,
 } from "@/lib/api/zod";
@@ -19,9 +22,28 @@ import {
   householdMembersTable,
   householdsTable,
   householdStateTable,
+  receiptUploadsTable,
+  weeklyPlanningSessionsTable,
+  weeklyPlanningVotesTable,
 } from "@/lib/server/db";
+import { householdInviteEmail, sendEmail } from "@/lib/server/email";
+import { PUBLIC_PHOTO_BUCKET, RECEIPT_PHOTO_BUCKET, removeStoredFiles } from "@/lib/server/storage";
 
 const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+/** Emailed invites per household per day; the copyable link has no such limit. */
+const EMAILED_INVITES_PER_DAY = 10;
+// Photos people added to meals live in the public bucket, referenced only from shared state.
+const PUBLIC_PHOTO_PATH = /cartucopia\/(?:meal-photos|imported-recipes)\/[0-9a-f-]{36}\.(?:jpg|png|webp)/g;
+
+/** The website address invite links point at: CARTUCOPIA_SITE_URL, else the address this request came in on. */
+function siteOrigin(req: ApiRequest): string {
+  const configured = process.env.CARTUCOPIA_SITE_URL?.replace(/\/+$/, "");
+  if (configured) return configured;
+  const host = req.headers.get("x-forwarded-host") ?? req.headers.get("host") ?? "www.cartucopiaapp.com";
+  // Dev servers (this computer, or a phone on the same Wi-Fi) answer on plain http.
+  const local = /^(localhost|127\.0\.0\.1|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)(:\d+)?$/.test(host);
+  return `${local ? "http" : "https"}://${host}`;
+}
 const MAX_STATE_BYTES = 1_000_000;
 
 function requireUserId(req: ApiRequest, res: ApiResponse): string | null {
@@ -138,17 +160,55 @@ export const createHouseholdInvite = route(async (req, res): Promise<void> => {
     return;
   }
 
+  const parsed = CreateHouseholdInviteBody.safeParse(req.body ?? {});
+  if (!parsed.success) {
+    res.status(400).json({ error: "That email address doesn't look right. Check it and try again." });
+    return;
+  }
+  const email = parsed.data.email?.trim().toLowerCase();
+
   const inviteCode = randomBytes(24).toString("base64url");
   const expiresAt = new Date(Date.now() + INVITE_TTL_MS);
   const codeHash = createHash("sha256").update(inviteCode).digest("hex");
   try {
+    let emailedToday = 0;
+    if (email) {
+      [{ count: emailedToday }] = await db
+        .select({ count: sql<number>`count(*)::int` })
+        .from(householdInvitesTable)
+        .where(and(
+          eq(householdInvitesTable.householdId, membership.householdId),
+          sql`${householdInvitesTable.emailedAt} is not null`,
+          gt(householdInvitesTable.createdAt, new Date(Date.now() - 24 * 60 * 60 * 1000)),
+        ));
+    }
+    const sendThisOne = Boolean(email) && emailedToday < EMAILED_INVITES_PER_DAY;
     await db.insert(householdInvitesTable).values({
       householdId: membership.householdId,
       codeHash,
       createdBy: userId,
       expiresAt,
+      // Only that it was emailed (for the daily limit), never the address.
+      emailedAt: sendThisOne ? new Date() : null,
     });
-    res.status(201).json(CreateHouseholdInviteResponse.parse({ inviteCode, expiresAt }));
+
+    let emailStatus: "sent" | "unavailable" | "failed" | "limit" | undefined;
+    if (email && !sendThisOne) emailStatus = "limit";
+    else if (email) {
+      const [household] = await db
+        .select({ name: householdsTable.name })
+        .from(householdsTable)
+        .where(eq(householdsTable.id, membership.householdId))
+        .limit(1);
+      const inviter = [req.user?.firstName, req.user?.lastName].filter(Boolean).join(" ") || req.user?.email || "";
+      const url = new URL(`${siteOrigin(req)}/`);
+      url.searchParams.set("invite", inviteCode);
+      const message = householdInviteEmail({ inviter, householdName: household?.name ?? "", url: url.toString(), expiresAt });
+      // Replies go to the person who sent the invite.
+      emailStatus = await sendEmail({ to: email, ...message, replyTo: req.user?.email ?? undefined });
+      if (emailStatus === "failed") req.log.warn({ householdId: membership.householdId }, "Household invite email was not accepted");
+    }
+    res.status(201).json(CreateHouseholdInviteResponse.parse({ inviteCode, expiresAt, ...(emailStatus ? { emailStatus } : {}) }));
   } catch (error) {
     req.log.error({ err: error }, "Household invite creation failed");
     res.status(500).json({ error: "We couldn't create an invite just now. Please try again." });
@@ -280,3 +340,120 @@ export const updateHouseholdState = route(async (req, res): Promise<void> => {
   res.json(UpdateHouseholdStateResponse.parse(updated));
 });
 
+
+/**
+ * POST /household/leave
+ *
+ * Lets someone leave their household to start or join another. The kitchen stays
+ * with the people still in it (it passes to the longest-standing member); the last
+ * one out deletes it, along with its kept receipts and photos.
+ */
+type LeaveFailure = { status: 404 | 409 | 410; error: string };
+
+export const leaveHousehold = route(async (req, res): Promise<void> => {
+  const userId = requireUserId(req, res);
+  if (!userId) return;
+  const parsed = LeaveHouseholdBody.safeParse(req.body ?? {});
+  if (!parsed.success) {
+    res.status(400).json({ error: "That invite code doesn't look right." });
+    return;
+  }
+  const inviteCode = parsed.data.inviteCode?.trim();
+
+  try {
+    const result = await db.transaction(async (tx): Promise<LeaveFailure | { householdDeleted: boolean; joinedId: string | null; receipts: string[]; publicPhotos: string[] }> => {
+      const [membership] = await tx
+        .select({ householdId: householdMembersTable.householdId, role: householdMembersTable.role })
+        .from(householdMembersTable)
+        .where(eq(householdMembersTable.userId, userId))
+        .for("update")
+        .limit(1);
+      if (!membership) return { status: 404, error: "You're not in a household right now." };
+      const householdId = membership.householdId;
+
+      // Switching households: check the invite before leaving anything behind.
+      let invite: typeof householdInvitesTable.$inferSelect | undefined;
+      if (inviteCode) {
+        const codeHash = createHash("sha256").update(inviteCode).digest("hex");
+        [invite] = await tx.select().from(householdInvitesTable).where(eq(householdInvitesTable.codeHash, codeHash)).for("update").limit(1);
+        if (!invite) return { status: 404, error: "That invite code wasn't found. Check it and try again." };
+        if (invite.householdId === householdId) return { status: 409, error: "That invite is for the household you're already in." };
+        if (invite.expiresAt <= new Date()) return { status: 410, error: "That invite has expired. Ask for a new one." };
+        if (invite.consumedAt) return { status: 409, error: "That invite has already been used. Ask for a fresh invite." };
+      }
+
+      // Their votes no longer count toward this household's matches, and their open invites close.
+      await tx.delete(weeklyPlanningVotesTable).where(and(
+        eq(weeklyPlanningVotesTable.userId, userId),
+        inArray(
+          weeklyPlanningVotesTable.sessionId,
+          tx.select({ id: weeklyPlanningSessionsTable.id }).from(weeklyPlanningSessionsTable).where(eq(weeklyPlanningSessionsTable.householdId, householdId)),
+        ),
+      ));
+      await tx.delete(householdInvitesTable).where(and(
+        eq(householdInvitesTable.householdId, householdId),
+        eq(householdInvitesTable.createdBy, userId),
+        isNull(householdInvitesTable.consumedAt),
+      ));
+      await tx.delete(householdMembersTable).where(and(eq(householdMembersTable.householdId, householdId), eq(householdMembersTable.userId, userId)));
+
+      const [nextMember] = await tx
+        .select({ userId: householdMembersTable.userId })
+        .from(householdMembersTable)
+        .where(and(eq(householdMembersTable.householdId, householdId), ne(householdMembersTable.userId, userId)))
+        .orderBy(asc(householdMembersTable.joinedAt))
+        .limit(1);
+
+      if (nextMember) {
+        // The household row is tied to its creator's account; move it so it can't vanish with them later.
+        await tx.update(householdsTable).set({ createdBy: nextMember.userId })
+          .where(and(eq(householdsTable.id, householdId), eq(householdsTable.createdBy, userId)));
+        if (membership.role === "owner") {
+          await tx.update(householdMembersTable).set({ role: "owner" })
+            .where(and(eq(householdMembersTable.householdId, householdId), eq(householdMembersTable.userId, nextMember.userId)));
+        }
+      }
+      let receipts: string[] = [];
+      let publicPhotos: string[] = [];
+      if (!nextMember) {
+        // Last one out: note the stored files, then delete the household (its rows cascade).
+        receipts = (await tx
+          .select({ objectPath: receiptUploadsTable.objectPath })
+          .from(receiptUploadsTable)
+          .where(eq(receiptUploadsTable.householdId, householdId))).map((row) => row.objectPath);
+        const [state] = await tx
+          .select({ data: householdStateTable.data })
+          .from(householdStateTable)
+          .where(eq(householdStateTable.householdId, householdId))
+          .limit(1);
+        publicPhotos = [...new Set(JSON.stringify(state?.data ?? {}).match(PUBLIC_PHOTO_PATH) ?? [])];
+        await tx.delete(householdsTable).where(eq(householdsTable.id, householdId));
+      }
+
+      if (invite) {
+        await tx.insert(householdMembersTable).values({ householdId: invite.householdId, userId, role: "member" });
+        await tx.update(householdInvitesTable)
+          .set({ consumedAt: new Date(), consumedBy: userId })
+          .where(eq(householdInvitesTable.id, invite.id));
+      }
+      return { householdDeleted: !nextMember, joinedId: invite?.householdId ?? null, receipts, publicPhotos };
+    });
+
+    if ("status" in result) {
+      res.status(result.status).json({ error: result.error });
+      return;
+    }
+    const cleanup = await Promise.allSettled([
+      removeStoredFiles(RECEIPT_PHOTO_BUCKET, result.receipts),
+      removeStoredFiles(PUBLIC_PHOTO_BUCKET, result.publicPhotos),
+    ]);
+    for (const outcome of cleanup) {
+      if (outcome.status === "rejected") req.log.warn({ err: outcome.reason, userId }, "Household file cleanup incomplete");
+    }
+    const household = result.joinedId ? await householdSummary(result.joinedId, userId) : null;
+    res.json(LeaveHouseholdResponse.parse({ householdDeleted: result.householdDeleted, household }));
+  } catch (error) {
+    req.log.error({ err: error, userId }, "Leaving household failed");
+    res.status(500).json({ error: "We couldn't leave the household just now. Nothing changed; please try again." });
+  }
+});

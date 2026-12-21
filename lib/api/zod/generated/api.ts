@@ -384,11 +384,67 @@ export const CreateHouseholdResponse = zod.object({
 });
 
 /**
- * @summary Create a single-use household invite
+ * @summary Create a single-use household invite, optionally emailing it
  */
+export const createHouseholdInviteBodyEmailMax = 254;
+
+export const CreateHouseholdInviteBody = zod.object({
+  email: zod
+    .email()
+    .max(createHouseholdInviteBodyEmailMax)
+    .optional()
+    .describe("Also email the invite link to this address."),
+});
+
 export const CreateHouseholdInviteResponse = zod.object({
   inviteCode: zod.string(),
   expiresAt: zod.coerce.date(),
+  emailStatus: zod
+    .enum(["sent", "unavailable", "failed", "limit"])
+    .optional()
+    .describe(
+      "Only when an email was asked for. sent: on its way; unavailable: email sending isn't set up; failed: the email service refused it; limit: too many emailed invites today. The invite code works either way.",
+    ),
+});
+
+/**
+ * Removes the member from their household so they can start or join another. A household with others still in it passes to the longest-standing member; the last member out deletes it, with its shared data and stored files. With an invite code, the invite is checked first and joined in the same step, so nothing changes if it can't be used.
+ * @summary Leave the current household
+ */
+export const leaveHouseholdBodyInviteCodeMin = 16;
+export const leaveHouseholdBodyInviteCodeMax = 128;
+
+export const LeaveHouseholdBody = zod.object({
+  inviteCode: zod
+    .string()
+    .min(leaveHouseholdBodyInviteCodeMin)
+    .max(leaveHouseholdBodyInviteCodeMax)
+    .optional()
+    .describe("Join this household's invite right after leaving."),
+});
+
+export const leaveHouseholdResponseHouseholdOneMemberCountMin = 1;
+
+export const LeaveHouseholdResponse = zod.object({
+  householdDeleted: zod
+    .boolean()
+    .describe(
+      "True when this was the last member, so the household was deleted.",
+    ),
+  household: zod
+    .union([
+      zod.object({
+        id: zod.uuid(),
+        name: zod.string(),
+        role: zod.enum(["owner", "member"]),
+        memberCount: zod
+          .int()
+          .min(leaveHouseholdResponseHouseholdOneMemberCountMin),
+        createdAt: zod.coerce.date(),
+      }),
+      zod.null(),
+    ])
+    .describe("The household joined with the invite code, when one was given."),
 });
 
 /**

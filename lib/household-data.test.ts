@@ -125,3 +125,10 @@ test("price history from two phones keeps one entry per item with the newest pri
   assert.equal(merged[0].prices.length, 2);
   assert.deepEqual(normalizeHouseholdData({ pantry: [], meals: [], groceries: [] })?.priceHistory, []);
 });
+
+test("the household's list of stores survives loading and merging", () => {
+  const data = { pantry: [], meals: [], groceries: [], prefs: { store: "Target", weeklyBudget: 80, stores: ["Target", "Costco", 7, ""] } };
+  assert.deepEqual(normalizeHouseholdData(data)?.prefs, { store: "Target", weeklyBudget: 80, stores: ["Target", "Costco"] });
+  const merged = normalizeHouseholdData(mergeHouseholdState(data, { ...data, prefs: { store: "Target", weeklyBudget: 80 } }));
+  assert.deepEqual((merged?.prefs as { stores?: string[] }).stores, ["Target", "Costco"]);
+});

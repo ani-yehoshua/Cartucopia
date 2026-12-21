@@ -23,6 +23,7 @@ export default function PrivacyPage() {
     <section><h2 className="serif mb-2 text-[24px] leading-tight">Who helps run it</h2><ul>
       <li><strong>Supabase</strong> stores your account, kitchen, and photos (servers in the United States).</li>
       <li><strong>Vercel</strong> runs the website and the app’s server. On this website, Vercel Web Analytics counts page visits without cookies; the iPhone app doesn’t include it.</li>
+      <li><strong>Resend</strong> delivers household invites when you type someone’s email to invite them. Their address is used to send that one email and isn’t stored by Cartucopia.</li>
       <li><strong>Google Gemini</strong> reads grocery, receipt, and recipe photos, recipe links, and your food list when you ask for meal ideas. Only what you chose is sent; Cartucopia doesn’t add your name, email, or household. In the app it asks before the first time, and you can turn it off in Account.</li>
     </ul></section>
 

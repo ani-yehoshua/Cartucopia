@@ -350,7 +350,13 @@ paths:
     post:
       tags: [household]
       operationId: createHouseholdInvite
-      summary: Create a single-use household invite
+      summary: Create a single-use household invite, optionally emailing it
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateHouseholdInviteInput"
       responses:
         "201":
           description: Invite code created and expires after seven days
@@ -366,6 +372,54 @@ paths:
                 $ref: "#/components/schemas/ApiError"
         "403":
           description: Household membership required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /household/leave:
+    post:
+      tags: [household]
+      operationId: leaveHousehold
+      summary: Leave the current household
+      description: >-
+        Removes the member from their household so they can start or join another.
+        A household with others still in it passes to the longest-standing member;
+        the last member out deletes it, with its shared data and stored files.
+        With an invite code, the invite is checked first and joined in the same
+        step, so nothing changes if it can't be used.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LeaveHouseholdInput"
+      responses:
+        "200":
+          description: Left the household
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LeaveHouseholdResult"
+        "401":
+          description: Sign-in required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "404":
+          description: Not in a household, or the invite code wasn't found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "409":
+          description: The invite was already used, or is for the household you're in
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "410":
+          description: The invite expired
           content:
             application/json:
               schema:
@@ -1483,6 +1537,14 @@ components:
           minLength: 16
           maxLength: 128
       required: [inviteCode]
+    CreateHouseholdInviteInput:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 254
+          description: Also email the invite link to this address.
     HouseholdInvite:
       type: object
       properties:
@@ -1491,7 +1553,34 @@ components:
         expiresAt:
           type: string
           format: date-time
+        emailStatus:
+          type: string
+          enum: [sent, unavailable, failed, limit]
+          description: >-
+            Only when an email was asked for. sent: on its way; unavailable: email
+            sending isn't set up; failed: the email service refused it; limit: too
+            many emailed invites today. The invite code works either way.
       required: [inviteCode, expiresAt]
+    LeaveHouseholdInput:
+      type: object
+      properties:
+        inviteCode:
+          type: string
+          minLength: 16
+          maxLength: 128
+          description: Join this household's invite right after leaving.
+    LeaveHouseholdResult:
+      type: object
+      properties:
+        householdDeleted:
+          type: boolean
+          description: True when this was the last member, so the household was deleted.
+        household:
+          description: The household joined with the invite code, when one was given.
+          oneOf:
+            - $ref: "#/components/schemas/HouseholdSummary"
+            - type: "null"
+      required: [householdDeleted, household]
     HouseholdStateData:
       type: object
       additionalProperties: true

@@ -216,6 +216,10 @@ export function normalizeHouseholdData(value: unknown): Record<string, unknown> 
     prefs: {
       store: typeof prefs.store === "string" ? prefs.store : "Trader Joe’s",
       weeklyBudget: typeof budget === "number" && Number.isFinite(budget) && budget >= 0 ? budget : 85,
+      // Every store the household shops at (the usual store first); older data has only `store`.
+      ...(Array.isArray(prefs.stores)
+        ? { stores: prefs.stores.filter((name): name is string => typeof name === "string" && name.trim() !== "").slice(0, 12) }
+        : {}),
     },
     mealPlan: parsed.mealPlan && typeof parsed.mealPlan === "object" && !Array.isArray(parsed.mealPlan) ? parsed.mealPlan : {},
     purchases: list("purchases"),

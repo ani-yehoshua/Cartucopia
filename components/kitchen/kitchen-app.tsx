@@ -2,7 +2,7 @@
 
 import { webOrigin } from '@/lib/platform';
 import { MealPhotoField, mealPhotoSrc } from '@/components/meal-photo-field';
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type FormEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { ErrorBoundary } from '@/components/error-boundary';
 import NotFound from '@/components/kitchen/not-found';
@@ -41,6 +41,7 @@ import { SavingsGoalsPanel } from '@/components/savings-goals-panel';
 import { RecapShareSheet } from '@/components/recap-share-card';
 import type { RecapCardInput } from '@/components/recap-share-card';
 import { HouseholdSetupSteps } from '@/components/household-setup-steps';
+import { addToStoreList, cleanStoreName, groupByStore, householdStores, prefsForStores, PRICE_GUESS, sameStore, storeOf, STORE_CHOICES } from '@/lib/grocery-stores';
 import { BodyPortal } from '@/components/body-portal';
 import { CelebrationOverlay } from '@/components/celebration-overlay';
 import { BottomSheet } from '@/components/bottom-sheet';
@@ -52,12 +53,13 @@ import { GroceryNeedHint, PantryFirstPanel, WasteStatsRibbon } from '@/component
 import { RecipePhotoImportFlow } from '@/components/recipe-photo-import';
 import { RecipeLinkImportFlow, RecipeSourceCredit } from '@/components/recipe-link-import';
 import { ListImportFlow, type ListImportResultRow, type ListImportTarget } from '@/components/list-import-flow';
-import { combineQuantities, sharedLinkFrom } from '@/lib/list-import';
+import { combineQuantities, matchExisting, parseListText, quantityLabel, sharedLinkFrom } from '@/lib/list-import';
 import { MealCategoryArt } from '@/components/meal-category-art';
 import WeeklyMatchPage from '@/components/weekly-match-page';
 import FriendsPage from '@/components/kitchen/friends-page';
 import SpendingPage from '@/components/kitchen/spending-page';
 import AccountPage from '@/components/kitchen/account-page';
+import { LeaveHousehold } from '@/components/leave-household';
 import { ReceiptScanFlow, type ReceiptScanFlowHandle } from '@/components/receipt-scan-flow';
 import { applyReceipt, receiptPriceFor, type PriceHistoryEntry, type ReceiptReview } from '@/lib/receipt-matching';
 import { acceptDecision, isLoggableSwap, swapToCheaper } from '@/lib/grocery-swaps';
@@ -65,7 +67,7 @@ import type { MealSuggestion } from '@/lib/api/client';
 import {
   Apple, ArrowDown, ClipboardList, Link2, ArrowLeft, ArrowRight, Camera, Carrot, Check, CheckCircle2, CircleAlert,
   CalendarDays, ChefHat, ChevronDown, CircleDollarSign, Clock3, Coffee, Egg, Fish,
-  Copy, Heart, Home, Leaf, ListChecks, LogOut, Milk, Pencil, Plus, Search, ShoppingBasket,
+  Copy, Heart, Home, Leaf, ListChecks, LogOut, Mail, Milk, Pencil, Plus, Search, ShoppingBasket,
   ShoppingCart, Soup, Sparkles, Trash2, Upload, UserRound, UsersRound, Wheat, X, RotateCw, ReceiptText
 } from 'lucide-react';
 import type { MealRemixSuggestion } from '@/lib/api/client';
@@ -74,7 +76,8 @@ type Category = PantryCategory;
 type PantryItem = FreshnessItem & { isDemo?: boolean };
 type MealPlan = Record<string, PlannedMeal>;
 type GroceryChoice = { id: string; name: string; category: string; priceEstimate: number; selected: boolean; checked: boolean; store?: string; cheaperAlternative?: string; cheaperPrice?: number; purchasedAt?: string; isDemo?: boolean; originalName?: string; originalPriceEstimate?: number };
-type Prefs = { store: string; weeklyBudget: number };
+/** `store` is the usual stop (first of `stores`); `stores` is every place the household shops. */
+type Prefs = { store: string; weeklyBudget: number; stores?: string[] };
 type DemoSession = { id: string; startedAt: string };
 type CelebrationKind = 'match' | 'under-budget' | 'goal-milestone' | 'level-up' | 'goal-reached' | 'no-waste-week' | 'streak-record';
 type CelebrationScale = 'small' | 'medium' | 'big';
@@ -176,7 +179,6 @@ const categoryGuess = (name: string): Category => {
   if (key === 'fish') return 'Protein';
   return 'Pantry';
 };
-const resolveStore = (itemStore: string | undefined, usualStore: string) => itemStore && itemStore !== 'usual' ? itemStore : usualStore;
 /** Reads a one-time query value (from the share target) and removes it from the address bar. */
 const takeQueryParam = (key: string): string => {
   if (typeof window === 'undefined') return '';
@@ -189,6 +191,18 @@ const takeQueryParam = (key: string): string => {
   }
   return value;
 };
+/** Reads a query value once on first render, then tidies it out of the address bar. */
+function useQueryParam(key: string): string {
+  const [value] = useState(() => typeof window === 'undefined' ? '' : new URLSearchParams(window.location.search).get(key) ?? '');
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (!params.has(key)) return;
+    params.delete(key);
+    const rest = params.toString();
+    window.history.replaceState(window.history.state, '', `${window.location.pathname}${rest ? `?${rest}` : ''}${window.location.hash}`);
+  }, [key]);
+  return value;
+}
 /** Rough first guess for a pasted grocery with no receipt price yet; the shopper can edit it. */
 const PASTE_PRICE_GUESS: Record<string, number> = { Produce: 2.5, Dairy: 3.5, Protein: 7, Bakery: 4, Pantry: 3.5, Household: 5, Other: 3.5 };
 /** Applies a reviewed pasted list to the grocery list or pantry, adding to matching items instead of duplicating. */
@@ -221,6 +235,13 @@ function applyListImport(data: AppData, target: ListImportTarget, rows: ListImpo
     ...initialFreshness({ name: row.name, category: row.category }),
   }));
   return { ...data, pantry: [...pantry, ...additions] };
+}
+/** Typed pantry items as list-import rows, adding to anything already on the shelf. */
+function pantryRowsFrom(text: string, pantry: PantryItem[]): ListImportResultRow[] {
+  return matchExisting(parseListText(text), pantry).map(row => ({
+    name: row.name, quantity: quantityLabel(row), amount: row.amount, unit: row.unit, category: row.category,
+    ...(row.mergeWith ? { mergeWithId: row.mergeWith.id } : {}),
+  }));
 }
 /** Share-target landing: a shared link opens the recipe link import, anything else opens the list review. */
 function ShareTargetPage() {
@@ -475,11 +496,13 @@ type HouseholdBarProps = {
   inviteUrl: string;
   inviteExpiresAt: string;
   inviteError: string;
+  /** What happened to an emailed invite, e.g. "Sent to …". */
+  inviteNotice: string;
   invitePending: boolean;
   copiedInvite: boolean;
   syncError: string;
   syncConflict: boolean;
-  onCreateInvite: () => void;
+  onCreateInvite: (email?: string) => void;
   onCopyInvite: () => void;
   onRetrySync: () => void;
   onReloadShared: () => void;
@@ -495,6 +518,7 @@ function HouseholdBar({
   inviteUrl,
   inviteExpiresAt,
   inviteError,
+  inviteNotice,
   invitePending,
   copiedInvite,
   syncError,
@@ -509,6 +533,9 @@ function HouseholdBar({
   onToggleCelebrations,
 }: HouseholdBarProps) {
   const displayName = [user.firstName, user.lastName].filter(Boolean).join(' ') || user.email || 'Your account';
+  const [inviteOpen, setInviteOpen] = useState(false);
+  const [inviteEmail, setInviteEmail] = useState('');
+  const emailLooksRight = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(inviteEmail.trim());
   return <section className="mb-5 rounded-[20px] border border-secondary bg-card px-4 py-3" data-testid="section-household-account">
     <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
       <div className="min-w-0 flex-1">
@@ -516,11 +543,17 @@ function HouseholdBar({
         <p className="mt-1 truncate text-[11px] text-muted-foreground">Signed in as {displayName}. Your kitchen syncs across household phones.</p>
       </div>
       <div className="flex flex-wrap gap-2">
-        <button onClick={onCreateInvite} disabled={invitePending} className="inline-flex h-9 items-center justify-center gap-1.5 rounded-full bg-primary px-3.5 text-[11px] font-semibold text-foreground transition hover:-translate-y-0.5 disabled:opacity-55" data-testid="button-create-household-invite"><Plus size={14}/>{invitePending?'Creating invite…':'Invite someone'}</button>
+        <button onClick={() => setInviteOpen(open => !open)} aria-expanded={inviteOpen} className="inline-flex h-9 items-center justify-center gap-1.5 rounded-full bg-primary px-3.5 text-[11px] font-semibold text-foreground transition hover:-translate-y-0.5" data-testid="button-create-household-invite"><Plus size={14}/>Invite someone</button>
         <button onClick={onSignOut} className="inline-flex h-9 items-center justify-center gap-1.5 rounded-full border border-border bg-card/80 px-3.5 text-[11px] font-semibold text-foreground hover:bg-primary" data-testid="button-household-sign-out"><LogOut size={13}/>Sign out</button>
         <Link href="/account" className="inline-flex h-9 items-center justify-center gap-1.5 rounded-full border border-border bg-card/80 px-3.5 text-[11px] font-semibold text-foreground hover:bg-primary" data-testid="link-household-account"><UserRound size={13}/>Account</Link>
       </div>
     </div>
+    {inviteOpen && <form onSubmit={event => { event.preventDefault(); if (emailLooksRight) onCreateInvite(inviteEmail.trim()); }} className="mt-3 grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto_auto]" data-testid="form-household-invite">
+      <label className="min-w-0"><span className="text-[10px] font-bold text-foreground">Their email</span><input type="email" inputMode="email" autoComplete="off" value={inviteEmail} onChange={event => setInviteEmail(event.target.value)} placeholder="partner@example.com" className="field mt-1 h-9 text-[12px]" data-testid="input-household-invite-email"/></label>
+      <button type="submit" disabled={invitePending || !emailLooksRight} className="inline-flex h-9 items-center justify-center gap-1.5 self-end rounded-full bg-primary px-3.5 text-[11px] font-semibold text-foreground disabled:opacity-55" data-testid="button-email-household-invite"><Mail size={13}/>{invitePending ? 'Sending…' : 'Email the invite'}</button>
+      <button type="button" onClick={() => onCreateInvite()} disabled={invitePending} className="inline-flex h-9 items-center justify-center gap-1.5 self-end rounded-full border border-border bg-card px-3.5 text-[11px] font-semibold text-muted-foreground disabled:opacity-55" data-testid="button-link-household-invite"><Link2 size={13}/>Just a link</button>
+    </form>}
+    {inviteNotice && <p role="status" className="mt-2 text-[11px] font-semibold text-success" data-testid="status-household-invite-email">{inviteNotice}</p>}
     {inviteUrl && <div className="mt-3 grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
       <div className="min-w-0"><label htmlFor="household-invite-link" className="text-[10px] font-bold text-foreground">Single-use invite · expires {new Date(inviteExpiresAt).toLocaleDateString()}</label><input id="household-invite-link" value={inviteUrl} readOnly className="field mt-1 h-9 text-[10px]" data-testid="input-household-invite-link"/></div>
       <button onClick={onCopyInvite} className="inline-flex h-9 items-center justify-center gap-1.5 self-end rounded-full border border-border bg-card px-3.5 text-[11px] font-semibold text-muted-foreground hover:bg-sunset-sun-soft" data-testid="button-copy-household-invite"><Copy size={13}/>{copiedInvite?'Copied':'Copy link'}</button>
@@ -992,6 +1025,7 @@ function PantryPage({ data, setData, onTryDemo, onScanReceipt }: {
       <div><h2 className="serif text-[28px]">On your shelves</h2></div>
       <label className="flex h-10 items-center gap-2 rounded-full border border-border bg-card px-3 text-muted-foreground"><Search size={15}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Find something…" className="w-36 bg-transparent text-xs outline-none placeholder:text-muted-foreground/70" data-testid="input-search-pantry"/></label>
     </div>
+    <div className="mb-5"><QuickAdd store="" listName="your pantry" placeholder="Add to the pantry: 6 eggs, spinach…" onAdd={text=>{const rows=pantryRowsFrom(text,data.pantry);if(!rows.length)return [];setData(applyListImport(data,'pantry',rows));return rows.map(row=>row.name);}} testId="quick-add-pantry"/></div>
     <div className="scroll-hide mb-5 flex gap-2 overflow-x-auto pb-1">{['All',...categories].map(c=><button key={c} onClick={()=>setFilter(c)} data-testid={`filter-pantry-${c.toLowerCase()}`} className={`whitespace-nowrap rounded-full px-4 py-2 text-xs font-semibold transition ${filter===c?'bg-primary text-primary-foreground':'bg-card text-muted-foreground hover:bg-secondary'}`}>{c}</button>)}</div>
       {grouped.length ? <div className="space-y-7">{grouped.map(group=><section key={group.name} data-testid={`group-pantry-${group.name.toLowerCase()}`}><div className="mb-3 flex items-center gap-3"><h3 className="text-[11px] font-bold uppercase tracking-[.17em] text-muted-foreground">{group.name}</h3><span className="h-px flex-1 bg-border/70"/><span className="text-[11px] text-muted-foreground">{group.items.length}</span></div><div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">{group.items.map((item,index)=>{const freshness=freshnessFor(item);const food=isFoodItem(item);return <article key={item.id} data-testid={`card-pantry-${item.id}`} className={`group relative rounded-[20px] border border-border/70 bg-card p-4 transition duration-200 hover:-translate-y-1 hover:border-primary/30 ${index%4===0?'bg-sunset-sun-soft':index%4===1?'bg-success-soft':index%4===2?'bg-sunset-coral-soft':'bg-card'}`}><div className="mb-4 flex items-start justify-between"><span className="grid h-11 w-11 place-items-center rounded-[15px] bg-card/80 text-primary">{iconFor(item.iconKey,23)}</span><div className="flex gap-1"><button aria-label={`Edit ${item.name}`} onClick={()=>{setItemForm(item);setItemOpen(true);setName(item.name);setQuantity(item.quantity);setCategory(item.category);setEstimatedCost(item.estimatedCost===undefined?'':String(item.estimatedCost));}} className="grid h-7 w-7 place-items-center rounded-full bg-card text-muted-foreground hover:text-primary"><Pencil size={13}/></button>{!food&&<button aria-label={`Remove ${item.name}`} onClick={()=>setData({...data,pantry:data.pantry.filter(x=>x.id!==item.id)})} className="grid h-7 w-7 place-items-center rounded-full bg-card text-muted-foreground hover:text-destructive"><Trash2 size={13}/></button>}</div></div><p className="truncate font-semibold">{item.name}</p><p className="mt-1 text-xs text-muted-foreground">{item.quantity}{item.paidPrice!==undefined&&<span className="ml-1.5 inline-flex items-center gap-0.5 rounded-full bg-sunset-success-soft px-1.5 py-0.5 align-middle text-[9px] font-bold text-sunset-ocean" title="Price from your receipt" data-testid={`badge-real-price-${item.id}`}><Check size={9}/>${item.paidPrice.toFixed(2)} real price</span>}</p><div className="mt-3 flex flex-wrap items-center gap-1.5">{food?<><span className={`rounded-full px-2 py-1 text-[9px] font-semibold ${freshness.status==='past'?'bg-error-soft text-destructive':freshness.status==='soon'?'bg-warning-soft text-warning':'bg-card/75 text-muted-foreground'}`}>{item.isLeftover?'Leftover':item.isHalfUsed?'Half-used':freshness.status==='unknown'?'Age unknown':freshness.status==='past'?'Past estimate':freshness.status==='soon'?`Use in ${freshness.daysRemaining}d`:'Freshness noted'}</span><button onClick={()=>openFreshness(item)} className="rounded-full bg-card/75 px-2 py-1 text-[9px] font-semibold text-primary hover:bg-muted" data-testid={`button-freshness-${item.id}`}>{freshness.status==='unknown'?'Set date':'Edit date'}</button><button onClick={()=>markUsed(item)} className="rounded-full bg-success-soft px-2 py-1 text-[9px] font-semibold text-success hover:bg-success/15" data-testid={`button-used-${item.id}`}>Used it</button><button onClick={()=>openToss(item)} className="rounded-full bg-error-soft px-2 py-1 text-[9px] font-semibold text-destructive hover:bg-error-soft/70" data-testid={`button-tossed-${item.id}`}>Tossed it</button>{!item.isLeftover&&<button onClick={()=>toggleHalfUsed(item)} className="rounded-full bg-warning-soft px-2 py-1 text-[9px] font-semibold text-warning hover:bg-warning-soft/70" data-testid={`button-half-used-${item.id}`}>{item.isHalfUsed?'Undo half-used':'Half-used'}</button>}</>:<span className="rounded-full bg-card/75 px-2 py-1 text-[9px] font-semibold text-muted-foreground">{item.category==='Household'?'Household item':'No freshness tracking'}</span>}</div></article>})}</div></section>)}</div> : <div className="rounded-3xl border border-dashed border-border bg-card/70 px-6 py-12 text-center"><div className="mx-auto mb-3 grid h-12 w-12 place-items-center rounded-2xl bg-secondary text-primary"><ShoppingBasket size={22}/></div><h3 className="serif text-xl">Nothing on this shelf yet</h3><p className="mt-1 text-sm text-muted-foreground">Try another filter, or add your first pantry item.</p><button onClick={openAdd} className="mt-4 rounded-full bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground">Add an item</button></div>}
       {itemOpen && <Modal title={itemForm?'Tidy up an item':'Add to your pantry'} onClose={()=>{setItemForm(null);setItemOpen(false);setName('');}}><div className="space-y-4"><Field label="What’s it called?"><input autoFocus value={name} onChange={e=>setName(e.target.value)} placeholder="e.g. Crisp green apples" className="field" data-testid="input-item-name"/></Field><div className="grid grid-cols-2 gap-3"><Field label="How much?"><input value={quantity} onChange={e=>setQuantity(e.target.value)} placeholder="1 bunch" className="field" data-testid="input-item-quantity"/></Field><Field label="Shelf"><select value={category} onChange={e=>setCategory(e.target.value as Category)} className="field">{categories.map(c=><option key={c}>{c}</option>)}</select></Field></div><Field label="Estimated value (optional)"><input type="number" min="0" step="0.01" value={estimatedCost} onChange={event=>setEstimatedCost(event.target.value)} placeholder="Helps estimate rescued or wasted food" className="field" data-testid="input-pantry-estimated-cost"/></Field><p className="text-[10px] leading-relaxed text-muted-foreground">A rough item value makes waste and savings totals more useful. It’s okay to leave it blank.</p><button onClick={saveItem} data-testid="button-save-pantry-item" className="w-full rounded-full bg-primary py-3 font-semibold text-primary-foreground">{itemForm?'Save changes':'Add to pantry'}</button></div></Modal>}
@@ -1228,36 +1262,110 @@ function MealCard({meal,onEdit,onDelete,onAdd,onHide,suggested=false}:{meal:Meal
   </article>
 }
 
-function ShopPage({data,setData,onScanReceipt}:{data:AppData;setData:(d:AppData)=>void;onScanReceipt:()=>void}){
-  const pantrySuggest = useSuggestMeals();
-  const [mode,setMode]=useState<'choose'|'review'>(data.groceries.some(g=>g.selected)?'review':'choose');
+/** Prices for this household: a price it actually paid beats a store-adjusted guess. */
+function groceryPricing(data:AppData){
+  const priceFor=(price:number,itemStore?:string)=>price*(storeFactors[storeOf({store:itemStore},data.prefs)]??1);
+  const receiptPrice=(name:string)=>receiptPriceFor(data.priceHistory,name);
+  const costOf=(g:Pick<GroceryChoice,'name'|'priceEstimate'|'store'>)=>receiptPrice(g.name)?.lastPrice??priceFor(g.priceEstimate,g.store);
+  return {priceFor,receiptPrice,costOf};
+}
+/** Stores to offer for an item: the household's own first, then the common ones. */
+function storeOptionsFor(prefs:Prefs,current?:string){
+  const list=householdStores(prefs);
+  for(const name of [current??'',...STORE_CHOICES]) if(name&&!list.some(item=>sameStore(item,name)))list.push(name);
+  return list;
+}
+/** The household's stores plus any other store something on file is bought at. */
+function deckStoresFor(data:AppData){
+  const list=householdStores(data.prefs);
+  for(const item of data.groceries){const name=storeOf(item,data.prefs);if(!list.some(store=>sameStore(store,name)))list.push(name);}
+  return list;
+}
+/** Typed items go straight onto a store's list; anything already on file is reused. */
+function addTypedGroceries(data:AppData,text:string,store:string){
+  const result=addToStoreList(data.groceries,text,store,({name,category,store:itemStore}):GroceryChoice=>({id:crypto.randomUUID(),name,category,priceEstimate:receiptPriceFor(data.priceHistory,name)?.lastPrice??PRICE_GUESS[category]??3.5,selected:true,checked:false,store:itemStore}));
+  return {data:{...data,groceries:result.groceries},added:result.added};
+}
+
+/** One text field for adding to a list: type a name (or a few, comma-separated) and press return. */
+function QuickAdd({store,stores,onAdd,testId,placeholder,listName}:{store:string;stores?:string[];onAdd:(text:string,store:string)=>string[];testId:string;placeholder?:string;listName?:string}){
+  const [text,setText]=useState('');
+  const [target,setTarget]=useState(store);
+  const [note,setNote]=useState('');
+  const chosen=stores?.some(name=>sameStore(name,target))?target:store;
+  const submit=(event:FormEvent)=>{
+    event.preventDefault();
+    const added=onAdd(text,chosen);
+    if(!added.length)return;
+    setText('');
+    const where=listName??`the ${chosen} list`;
+    setNote(added.length===1?`${added[0]} is on ${where}.`:`${added.length} things added to ${where}.`);
+  };
+  return <form onSubmit={submit} data-testid={testId}>
+    <div className="flex items-center gap-2">
+      {stores&&stores.length>1&&<label className="relative shrink-0"><span className="sr-only">Store</span><select value={chosen} onChange={event=>{setTarget(event.target.value);setNote('');}} className="field h-[42px] max-w-[132px] appearance-none bg-card py-0 pr-7 text-[12px] font-semibold" data-testid={`${testId}-store`}>{stores.map(name=><option key={name} value={name}>{name}</option>)}</select><ChevronDown size={14} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground"/></label>}
+      <input value={text} onChange={event=>{setText(event.target.value);setNote('');}} placeholder={placeholder??`Add to ${chosen}: milk, 2 lb chicken…`} aria-label={listName?`Add something to ${listName}`:`Add something to the ${chosen} list`} enterKeyHint="enter" autoComplete="off" className="field h-[42px] min-w-0 flex-1 bg-card" data-testid={`${testId}-input`}/>
+      <button type="submit" disabled={!text.trim()} aria-label={listName?`Add to ${listName}`:`Add to the ${chosen} list`} className="grid h-[42px] w-[42px] shrink-0 place-items-center rounded-full bg-primary text-primary-foreground disabled:opacity-45" data-testid={`${testId}-submit`}><Plus size={17}/></button>
+    </div>
+    {note&&<p role="status" className="mt-1.5 text-[11px] font-semibold text-success" data-testid={`${testId}-status`}>{note}</p>}
+  </form>;
+}
+
+/** Tick the stores the household shops at; the first is the usual stop and anchors estimates. */
+function StoresPanel({prefs,onChange}:{prefs:Prefs;onChange:(stores:string[])=>void}){
+  const stores=householdStores(prefs);
+  const [adding,setAdding]=useState('');
+  const options=[...stores,...STORE_CHOICES.filter(choice=>!stores.some(store=>sameStore(store,choice)))];
+  const toggle=(name:string)=>{
+    const on=stores.some(store=>sameStore(store,name));
+    const next=on?stores.filter(store=>!sameStore(store,name)):[...stores,name];
+    if(next.length)onChange(next);
+  };
+  const add=(event:FormEvent)=>{
+    event.preventDefault();
+    const name=cleanStoreName(adding);
+    if(!name)return;
+    if(!stores.some(store=>sameStore(store,name)))onChange([...stores,name]);
+    setAdding('');
+  };
+  return <section className="rounded-[22px] border border-border/70 bg-card p-5" data-testid="panel-shop-stores">
+    <div className="mb-3 flex items-center gap-2 text-primary"><ShoppingCart size={17}/><span className="text-[10px] font-bold uppercase tracking-[.16em]">Where you shop</span></div>
+    <div className="flex flex-wrap gap-1.5" role="group" aria-label="Stores you shop at">{options.map(name=>{const on=stores.some(store=>sameStore(store,name));return <button key={name} type="button" role="checkbox" aria-checked={on} onClick={()=>toggle(name)} className={`inline-flex min-h-9 items-center gap-1 rounded-full border px-3 text-[11px] font-semibold ${on?'border-primary bg-sunset-salmon/20 text-foreground':'border-border bg-background text-muted-foreground'}`} data-testid={`button-shop-store-${name.toLowerCase().replace(/[^a-z0-9]+/g,'-')}`}>{on&&<Check size={12} aria-hidden="true"/>}{name}{on&&sameStore(name,stores[0])&&<span className="ml-0.5 text-[9px] font-bold uppercase tracking-wider text-primary">usual</span>}</button>;})}</div>
+    <form onSubmit={add} className="mt-3 flex items-center gap-2"><input value={adding} onChange={event=>setAdding(event.target.value)} maxLength={40} placeholder="Another store, e.g. H-E-B" aria-label="Add another store" className="field h-10 min-w-0 flex-1" data-testid="input-shop-new-store"/><button type="submit" disabled={!adding.trim()} aria-label="Add this store" className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-border bg-background text-primary disabled:opacity-45" data-testid="button-shop-add-store"><Plus size={15}/></button></form>
+    <p className="mt-2 text-[11px] text-muted-foreground">Your first store is the usual stop. Store choice adjusts the estimate; prices are not live.</p>
+  </section>;
+}
+
+/**
+ * The grocery swipe: pick a store, then go through everything the household buys
+ * there, one card at a time. Right (or ✓) puts it on that store's list, left leaves
+ * it off this trip. At the end, anything else can be typed straight onto the list.
+ */
+function GroceryDeck({data,setData,store,onStoreChange,onSeeList}:{data:AppData;setData:(d:AppData)=>void;store:string;onStoreChange:(store:string)=>void;onSeeList:()=>void}){
+  const atStore=(g:GroceryChoice)=>sameStore(storeOf(g,data.prefs),store);
+  // The cards are fixed when the deck opens, so saying yes doesn't reshuffle what's left.
+  const [deckIds,setDeckIds]=useState(()=>data.groceries.filter(g=>!g.selected&&atStore(g)).map(g=>g.id));
   const [index,setIndex]=useState(0); const [budgetMode,setBudgetMode]=useState(false);
   const [swipeDirection,setSwipeDirection]=useState<'left'|'right'|null>(null);
-  const [customOpen,setCustomOpen]=useState(false); const [customName,setCustomName]=useState(''); const [customPrice,setCustomPrice]=useState('3.99'); const [customStore,setCustomStore]=useState('usual'); const [customCategory,setCustomCategory]=useState<Category>('Household');
-  const [sharedList]=useState(()=>takeQueryParam('pasteList')); const [listImportOpen,setListImportOpen]=useState(()=>sharedList!=='');
-  const [finishShoppingOpen,setFinishShoppingOpen]=useState(false); const [receiptTotal,setReceiptTotal]=useState('');
   const [noMealConfirmation,setNoMealConfirmation]=useState<GroceryChoice|null>(null);
   const [duplicateConfirmation,setDuplicateConfirmation]=useState<GroceryChoice|null>(null);
-  const [pantrySuggestions,setPantrySuggestions]=useState<MealSuggestion[]>([]);
-  const [pantrySuggestError,setPantrySuggestError]=useState('');
   const swipeStart=useRef<number|null>(null);
   const thisWeek=mondayOf(localDateKey());
   const plannedMeals=currentWeekMeals(data.mealPlan);
   const foodPantry=data.pantry.filter(isFoodItem);
   const needFor=(item:Pick<GroceryChoice,'name'>)=>calculateGroceryNeed(item.name,plannedMeals,foodPantry);
-  const availableChoices=data.groceries.filter(g=>!g.selected&&(!g.purchasedAt||mondayOf(g.purchasedAt.slice(0,10))!==thisWeek));
-  const current=availableChoices[index];
+  const {priceFor,receiptPrice,costOf}=groceryPricing(data);
+  const byId=new Map(data.groceries.map(g=>[g.id,g]));
+  const deck=deckIds.map(id=>byId.get(id)).filter((g):g is GroceryChoice=>Boolean(g));
+  const current=deck[index];
   const currentNeed=current?needFor(current):null;
-  const picked=data.groceries.filter(g=>g.selected).sort((a,b)=>resolveStore(a.store,data.prefs.store).localeCompare(resolveStore(b.store,data.prefs.store)));
-  const priceFor=(price:number,itemStore='usual')=>price*(storeFactors[resolveStore(itemStore,data.prefs.store)]??1);
-  // A price the household actually paid beats a store-adjusted guess.
-  const receiptPrice=(name:string)=>receiptPriceFor(data.priceHistory,name);
-  const costOf=(g:Pick<GroceryChoice,'name'|'priceEstimate'|'store'>)=>receiptPrice(g.name)?.lastPrice??priceFor(g.priceEstimate,g.store);
-  const total=picked.reduce((sum,g)=>sum+costOf(g),0);
-  const checkedPicked=picked.filter(item=>item.checked);
-  const checkedTotal=checkedPicked.reduce((sum,item)=>sum+costOf(item),0);
-  const receiptInvalid=receiptTotal.trim()!==''&&(!Number.isFinite(Number(receiptTotal))||Number(receiptTotal)<0);
-  const storeGroups=Object.entries(picked.reduce<Record<string,GroceryChoice[]>>((groups,item)=>{const store=resolveStore(item.store,data.prefs.store);(groups[store]??=[]).push(item);return groups;},{}));
+  const allDone=index>=deck.length;
+  const onListHere=data.groceries.filter(g=>g.selected&&atStore(g)).length;
+  const pickedCount=data.groceries.filter(g=>g.selected).length;
+  const stores=deckStoresFor(data);
+  const leftAt=(name:string)=>data.groceries.filter(g=>!g.selected&&sameStore(storeOf(g,data.prefs),name)).length;
+  const nextStore=stores.find(name=>!sameStore(name,store)&&leftAt(name)>0);
+  const skippedHere=data.groceries.filter(g=>!g.selected&&atStore(g)).length;
   const update=(id:string,patch:Partial<GroceryChoice>)=>setData({...data,groceries:data.groceries.map(g=>g.id===id?{...g,...patch}:g)});
   const commitDecision=(item:GroceryChoice,yes:boolean)=>{
     if(swipeDirection)return;
@@ -1272,8 +1380,8 @@ function ShopPage({data,setData,onScanReceipt}:{data:AppData;setData:(d:AppData)
           ? [...data.overbuyAvoided,{id:crypto.randomUUID(),itemName:item.name,avoidedAt:localDateKey(),estimatedCost:costOf(item)}]
           : data.overbuyAvoided;
         setData({...data,overbuyAvoided});
-        setIndex(index+1);
       }
+      setIndex(value=>value+1);
       setSwipeDirection(null);
     },180);
   };
@@ -1285,17 +1393,86 @@ function ShopPage({data,setData,onScanReceipt}:{data:AppData;setData:(d:AppData)
     commitDecision(item,yes);
   };
   const decide=(yes:boolean)=>requestDecision(current,yes);
-  const startOver=()=>{setData({...data,groceries:starterGroceries.map(g=>({...g,selected:false,checked:false}))});setIndex(0);setMode('choose');};
+  const acceptCheaperSwap=()=>{
+    if(!current?.cheaperAlternative)return;
+    requestDecision(swapToCheaper(current),true);
+  };
+  const goAgain=()=>{setDeckIds(data.groceries.filter(g=>!g.selected&&atStore(g)).map(g=>g.id));setIndex(0);};
+  const many=deck.length>20;
+  return <section className="overflow-hidden rounded-[28px] border border-border/70 bg-card soft-shadow" data-testid="panel-grocery-deck">
+    <div className="flex gap-1.5 overflow-x-auto border-b border-border/60 px-5 py-3 md:px-7" role="group" aria-label="Choose a store to swipe">{stores.map(name=>{const on=sameStore(name,store);return <button key={name} type="button" aria-pressed={on} onClick={()=>{if(!on)onStoreChange(name);}} className={`shrink-0 rounded-full border px-3 py-1.5 text-[11px] font-semibold ${on?'border-primary bg-primary text-primary-foreground':'border-border bg-background text-muted-foreground'}`} data-testid={`button-deck-store-${name.toLowerCase().replace(/[^a-z0-9]+/g,'-')}`}>{name} · {leftAt(name)}</button>;})}</div>
+    <div className="flex items-center justify-between border-b border-border/60 px-5 py-4 md:px-7"><div><span className="text-[10px] font-bold uppercase tracking-[.18em] text-primary">{store} · {deck.length?`${Math.min(index+1,deck.length)} of ${deck.length}`:'nothing to go through'}</span><p className="mt-1 text-xs text-muted-foreground">Swipe right if you need it, left if not. Or tap a button.</p></div><button onClick={onSeeList} className="shrink-0 text-xs font-semibold text-primary underline underline-offset-4" data-testid="button-deck-see-list">See list {pickedCount>0&&`(${pickedCount})`}</button></div>
+    {!allDone&&current?<div className="px-5 py-6 md:px-10 md:py-9"><div className="mx-auto max-w-[580px]">
+      <div className={`swipe-card relative mx-auto max-w-[400px] touch-pan-y overflow-hidden rounded-[28px] bg-sunset-coral-soft p-7 text-center transition-transform duration-200 md:p-10 ${swipeDirection==='left'?'swipe-away-left':''} ${swipeDirection==='right'?'swipe-away-right':''}`} key={current.id} onPointerDown={e=>{swipeStart.current=e.clientX;}} onPointerUp={e=>{if(swipeStart.current===null)return;const delta=e.clientX-swipeStart.current;swipeStart.current=null;if(Math.abs(delta)>75){e.preventDefault();decide(delta>0);}}} onPointerCancel={()=>{swipeStart.current=null;}} data-testid={`card-grocery-${current.id}`}>
+        <div className="absolute -right-14 -top-16 h-44 w-44 rounded-full border-[26px] border-secondary/70"/><span className="relative mx-auto mb-4 grid h-[92px] w-[92px] place-items-center rounded-[30px] bg-card/80 text-primary">{iconFor(iconKeyFor(current.name),43)}</span><span className="relative rounded-full bg-card/70 px-3 py-1 text-[10px] font-bold uppercase tracking-[.15em] text-muted-foreground">{current.category}</span><h3 className="serif relative mt-4 text-[34px] leading-tight">{current.name}</h3><p className="relative mt-1 text-sm text-muted-foreground">Around ${costOf(current).toFixed(2)}{receiptPrice(current.name)&&<span className="ml-1 text-xs text-sunset-ocean" data-testid="text-current-receipt-price">· based on your receipts</span>}</p>
+        {currentNeed?.alreadyInPantry&&<p className="relative mx-auto mt-3 max-w-[330px] rounded-2xl border border-success bg-success-soft px-3 py-2 text-xs font-semibold text-success" data-testid="notice-already-in-pantry">You’ve already got {current.name} in your pantry.</p>}
+        {currentNeed&&<div className="relative mt-4 text-left"><GroceryNeedHint need={currentNeed}/></div>}
+        <label className="relative mx-auto mt-4 flex max-w-[245px] items-center justify-between gap-3 rounded-full bg-card/70 px-4 py-2 text-xs text-muted-foreground">Buying at <select value={storeOf(current,data.prefs)} onChange={e=>update(current.id,{store:e.target.value})} className="max-w-[140px] bg-transparent text-right font-semibold outline-none" data-testid="select-current-item-store">{storeOptionsFor(data.prefs,storeOf(current,data.prefs)).map(name=><option key={name} value={name}>{name}</option>)}</select></label>
+        {budgetMode&&current.cheaperAlternative&&<div className="relative mt-4 flex flex-col items-center gap-2"><span className="inline-flex items-center gap-2 rounded-full bg-warning-soft px-3 py-2 text-xs font-medium text-warning"><ArrowDown size={14}/> A gentler swap: {current.cheaperAlternative} · ${priceFor(current.cheaperPrice??current.priceEstimate*0.75,current.store).toFixed(2)}</span><button onClick={acceptCheaperSwap} className="rounded-full border border-warning px-4 py-2 text-xs font-semibold text-warning hover:bg-warning-soft" data-testid="button-accept-budget-swap">Yes, choose the swap</button></div>}
+        <div className="relative mt-7 flex items-center justify-center gap-5"><button onClick={()=>decide(false)} aria-label={currentNeed?.alreadyInPantry?'Skip this item because it is already in the pantry':'Skip this grocery'} className={`grid h-[54px] w-[54px] place-items-center rounded-full border shadow-sm transition hover:scale-105 ${currentNeed?.alreadyInPantry?'border-success bg-success-soft text-success':'border-border bg-card text-muted-foreground hover:text-destructive'}`} data-testid="button-skip-grocery"><X size={22}/></button><span className="text-[10px] uppercase tracking-[.14em] text-muted-foreground">{currentNeed?.alreadyInPantry?'skip pantry match':'not this trip'}</span><button onClick={()=>decide(true)} aria-label="Add this grocery" className="grid h-[60px] w-[60px] place-items-center rounded-full bg-primary text-primary-foreground shadow-sm transition hover:scale-105" data-testid="button-add-grocery"><Check size={24}/></button></div>
+      </div>
+      <div className="mt-5 flex flex-col items-center justify-between gap-3 sm:flex-row"><button onClick={()=>setBudgetMode(!budgetMode)} className={`flex items-center gap-2 rounded-full px-3 py-2 text-xs font-semibold ${budgetMode?'bg-warning-soft text-warning':'text-muted-foreground hover:bg-muted'}`} data-testid="button-budget-swaps"><CircleDollarSign size={15}/>{budgetMode?'Budget swaps on':'Keep it budget-friendly'}</button><button onClick={()=>setIndex(deck.length)} className="flex items-center gap-2 text-xs font-semibold text-primary" data-testid="button-deck-skip-to-end">Done with {store} <ArrowRight size={14}/></button></div>
+      {many
+        ? <div className="mx-auto mt-6 h-1.5 max-w-[320px] overflow-hidden rounded-full bg-border" aria-hidden="true"><div className="h-full rounded-full bg-primary transition-all" style={{width:`${Math.round((index/deck.length)*100)}%`}}/></div>
+        : <div className="mt-6 flex justify-center gap-1.5">{deck.map((g,i)=><span key={g.id} className={`h-1.5 rounded-full transition-all ${i<index?'w-4 bg-primary':i===index?'w-7 bg-accent':'w-1.5 bg-border'}`} />)}</div>}
+    </div></div>:<div className="px-5 py-10 text-center" data-testid="state-deck-done"><span className="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-2xl bg-secondary text-primary"><CheckCircle2 size={25}/></span><h3 className="serif text-2xl">{deck.length?`That’s the whole ${store} list.`:`Nothing to go through for ${store} yet.`}</h3><p className="mt-2 text-sm text-muted-foreground">{onListHere} {onListHere===1?'thing':'things'} on the {store} list. Need anything else from there?</p>
+      <div className="mx-auto mt-5 max-w-[440px] text-left"><QuickAdd store={store} onAdd={(text,target)=>{const result=addTypedGroceries(data,text,target);if(result.added.length)setData(result.data);return result.added;}} testId="quick-add-deck"/></div>
+      <div className="mt-5 flex flex-wrap justify-center gap-2"><button onClick={onSeeList} className="rounded-full bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground" data-testid="button-deck-review-list">See the list ({pickedCount})</button>{nextStore&&<button onClick={()=>onStoreChange(nextStore)} className="rounded-full border border-border bg-card px-5 py-3 text-sm font-semibold text-primary" data-testid="button-deck-next-store">Next: {nextStore}</button>}{skippedHere>0&&<button onClick={goAgain} className="rounded-full border border-border bg-card px-5 py-3 text-sm font-semibold text-muted-foreground" data-testid="button-deck-again">Go through {store} again</button>}</div>
+    </div>}
+    {noMealConfirmation&&<Modal title={`Add ${noMealConfirmation.name}?`} onClose={()=>setNoMealConfirmation(null)}><div className="space-y-4"><div className="rounded-2xl bg-warning-soft p-4"><p className="text-sm font-semibold">Nothing in this week’s dinner plan uses {noMealConfirmation.name} yet.</p><p className="mt-1 text-xs leading-relaxed text-muted-foreground">You can still add it if you’d like it around. Or skip it and keep the list focused on planned meals.</p></div><div className="flex gap-2"><button onClick={()=>{commitDecision(noMealConfirmation,false);setNoMealConfirmation(null);}} className="flex-1 rounded-full border border-border py-3 text-sm font-semibold text-muted-foreground" data-testid="button-skip-unplanned-grocery">Skip for now</button><button onClick={()=>{commitDecision(noMealConfirmation,true);setNoMealConfirmation(null);}} className="flex-1 rounded-full bg-primary py-3 text-sm font-semibold text-primary-foreground" data-testid="button-add-unplanned-grocery">Add anyway</button></div></div></Modal>}
+    {duplicateConfirmation&&<Modal title={needFor(duplicateConfirmation).fullyCovered?'Already in your pantry':'Pantry match found'} onClose={()=>setDuplicateConfirmation(null)}><div className="space-y-4"><div className="rounded-2xl bg-success-soft p-4"><p className="text-sm font-semibold">{needFor(duplicateConfirmation).fullyCovered?`You’ve already got enough ${duplicateConfirmation.name} for the meals planned.`:`There’s already ${needFor(duplicateConfirmation).pantryMatches.join(', ')} in your pantry.`}</p><p className="mt-1 text-xs leading-relaxed text-muted-foreground">{needFor(duplicateConfirmation).fullyCovered?'Skipping this duplicate can save a little money and make room for what you need next.':'The planned amount may be different, so you can still add more if the pantry amount will not cover your meals.'}</p></div><div className="flex gap-2"><button onClick={()=>{commitDecision(duplicateConfirmation,false);setDuplicateConfirmation(null);}} className="flex-1 rounded-full border border-border py-3 text-sm font-semibold text-muted-foreground" data-testid="button-skip-duplicate-grocery">{needFor(duplicateConfirmation).fullyCovered?'Skip duplicate':'Skip for now'}</button><button onClick={()=>{commitDecision(duplicateConfirmation,true);setDuplicateConfirmation(null);}} className="flex-1 rounded-full bg-primary py-3 text-sm font-semibold text-primary-foreground" data-testid="button-buy-duplicate-grocery">Add more</button></div></div></Modal>}
+  </section>;
+}
+
+/** Which store's deck to open first: one named in the address, else the first with cards left. */
+function firstDeckStore(data:AppData,requested=''){
+  const stores=deckStoresFor(data);
+  const named=requested&&stores.find(name=>sameStore(name,requested));
+  if(named)return named;
+  return stores.find(name=>data.groceries.some(g=>!g.selected&&sameStore(storeOf(g,data.prefs),name)))??data.prefs.store;
+}
+
+/** The Swipe tab's grocery side: the same deck, opening the list on Shop when asked. */
+function SwipeGroceryDeck({data,setData}:{data:AppData;setData:(d:AppData)=>void}){
+  const [,navigate]=useLocation();
+  const [store,setStore]=useState(()=>firstDeckStore(data));
+  return <GroceryDeck key={store} data={data} setData={setData} store={store} onStoreChange={setStore} onSeeList={()=>navigate('/shop?view=list')}/>;
+}
+
+function ShopPage({data,setData,onScanReceipt}:{data:AppData;setData:(d:AppData)=>void;onScanReceipt:()=>void}){
+  const pantrySuggest = useSuggestMeals();
+  const requestedStore=useQueryParam('store');
+  const requestedView=useQueryParam('view');
+  const [mode,setMode]=useState<'choose'|'review'>(()=>requestedStore?'choose':requestedView==='list'||data.groceries.some(g=>g.selected)?'review':'choose');
+  const [deckStore,setDeckStore]=useState(()=>firstDeckStore(data,requestedStore));
+  const [customOpen,setCustomOpen]=useState(false); const [customName,setCustomName]=useState(''); const [customPrice,setCustomPrice]=useState('3.99'); const [customStore,setCustomStore]=useState(''); const [customCategory,setCustomCategory]=useState<Category>('Household');
+  const [sharedList]=useState(()=>takeQueryParam('pasteList')); const [listImportOpen,setListImportOpen]=useState(()=>sharedList!=='');
+  const [finishShoppingOpen,setFinishShoppingOpen]=useState(false); const [receiptTotal,setReceiptTotal]=useState('');
+  const [pantrySuggestions,setPantrySuggestions]=useState<MealSuggestion[]>([]);
+  const [pantrySuggestError,setPantrySuggestError]=useState('');
+  const thisWeek=mondayOf(localDateKey());
+  const plannedMeals=currentWeekMeals(data.mealPlan);
+  const foodPantry=data.pantry.filter(isFoodItem);
+  const needFor=(item:Pick<GroceryChoice,'name'>)=>calculateGroceryNeed(item.name,plannedMeals,foodPantry);
+  const {priceFor,receiptPrice,costOf}=groceryPricing(data);
+  const stores=householdStores(data.prefs);
+  const picked=data.groceries.filter(g=>g.selected);
+  const listGroups=groupByStore(picked,data.prefs).filter(group=>group.items.length>0);
+  const total=picked.reduce((sum,g)=>sum+costOf(g),0);
+  const checkedPicked=picked.filter(item=>item.checked);
+  const checkedTotal=checkedPicked.reduce((sum,item)=>sum+costOf(item),0);
+  const receiptInvalid=receiptTotal.trim()!==''&&(!Number.isFinite(Number(receiptTotal))||Number(receiptTotal)<0);
+  const update=(id:string,patch:Partial<GroceryChoice>)=>setData({...data,groceries:data.groceries.map(g=>g.id===id?{...g,...patch}:g)});
+  const openDeck=(store:string)=>{setDeckStore(store);setMode('choose');};
+  const quickAdd=(text:string,store:string)=>{const result=addTypedGroceries(data,text,store);if(result.added.length)setData(result.data);return result.added;};
+  // Clears this trip's list; everything stays on file for the next swipe.
+  const startOver=()=>{setData({...data,groceries:data.groceries.length?data.groceries.map(g=>({...g,selected:false,checked:false})):starterGroceries.map(g=>({...g,selected:false,checked:false}))});setDeckStore(firstDeckStore(data));setMode('choose');};
   const applySwap=(id:string)=>{
     const item=data.groceries.find(g=>g.id===id);
     if(!item?.cheaperAlternative)return;
     setData({...data,groceries:data.groceries.map(g=>g.id===id?swapToCheaper(g):g)});
   };
-  const acceptCheaperSwap=()=>{
-    if(!current?.cheaperAlternative)return;
-    requestDecision(swapToCheaper(current),true);
-  };
-  const saveCustomGrocery=()=>{const itemName=customName.trim();if(!itemName)return;setData({...data,groceries:[...data.groceries,{id:crypto.randomUUID(),name:itemName,category:customCategory,priceEstimate:Math.max(0,Number(customPrice)||0),selected:false,checked:false,store:customStore}]});setCustomName('');setCustomPrice('3.99');setCustomStore('usual');setCustomCategory('Household');setCustomOpen(false);};
+  const saveCustomGrocery=()=>{const itemName=customName.trim();if(!itemName)return;setData({...data,groceries:[...data.groceries,{id:crypto.randomUUID(),name:itemName,category:customCategory,priceEstimate:Math.max(0,Number(customPrice)||0),selected:false,checked:false,store:customStore||data.prefs.store}]});setCustomName('');setCustomPrice('3.99');setCustomStore('');setCustomCategory('Household');setCustomOpen(false);};
   const suggestPantryMeals=()=>{
     setPantrySuggestError('');
     setPantrySuggestions([]);
@@ -1322,8 +1499,6 @@ function ShopPage({data,setData,onScanReceipt}:{data:AppData;setData:(d:AppData)
   const listComplete=picked.length>0&&picked.every(g=>g.checked);
   const underBudget=picked.length>0&&total<=data.prefs.weeklyBudget;
   const updatePrefs=(patch:Partial<Prefs>)=>setData({...data,prefs:{...data.prefs,...patch}});
-  const allDone=index>=availableChoices.length;
-  const leftToChoose=availableChoices.length-index;
   const finishShopping=()=>{
     if(checkedPicked.length===0)return;
     const today=localDateKey();
@@ -1331,7 +1506,7 @@ function ShopPage({data,setData,onScanReceipt}:{data:AppData;setData:(d:AppData)
       const itemCategory=(['Produce','Dairy','Pantry','Protein','Bakery','Household','Other'].includes(g.category)?g.category:categoryGuess(g.name)) as Category;
       const need=needFor(g);
       const quantity=need.noMealUses||need.buyQuantity===null||need.buyQuantity<=0?'1':need.buyQuantityLabel;
-      return {id:crypto.randomUUID(),name:g.name,category:itemCategory,quantity,store:resolveStore(g.store,data.prefs.store),estimatedPrice:costOf(g),iconKey:iconKeyFor(g.name)};
+      return {id:crypto.randomUUID(),name:g.name,category:itemCategory,quantity,store:storeOf(g,data.prefs),estimatedPrice:costOf(g),iconKey:iconKeyFor(g.name)};
     });
     const actual=receiptTotal.trim()===''?undefined:Number(receiptTotal);
     const event:PurchaseEvent={id:crypto.randomUUID(),purchasedAt:today,items:purchasedItems,estimatedTotal:checkedTotal,weeklyBudget:data.prefs.weeklyBudget,source:'weekly-list',...(actual!==undefined&&Number.isFinite(actual)&&actual>=0?{actualTotal:actual}:{})};
@@ -1343,7 +1518,7 @@ function ShopPage({data,setData,onScanReceipt}:{data:AppData;setData:(d:AppData)
         swappedAt:today,
         fromPrice:priceFor(item.originalPriceEstimate!,item.store),
         toPrice:priceFor(item.priceEstimate,item.store),
-        store:resolveStore(item.store,data.prefs.store),
+        store:storeOf(item,data.prefs),
         isEstimate:true,
         isDemo:item.isDemo,
       }));
@@ -1358,61 +1533,50 @@ function ShopPage({data,setData,onScanReceipt}:{data:AppData;setData:(d:AppData)
       pantry:[...data.pantry,...pantryAdditions],
       cheaperSwaps:[...data.cheaperSwaps,...newCheaperSwaps],
       // Clear swap markers once bought so a later trip doesn't log the same swap again.
-      groceries:data.groceries.map(item=>purchasedIds.has(item.id)?{...item,selected:false,checked:false,purchasedAt:today,originalName:undefined,originalPriceEstimate:undefined}:{...item,selected:false,checked:false}),
+      // Unchecked items stay on the list for the next trip.
+      groceries:data.groceries.map(item=>purchasedIds.has(item.id)?{...item,selected:false,checked:false,purchasedAt:today,originalName:undefined,originalPriceEstimate:undefined}:item),
     });
     setFinishShoppingOpen(false);
     setReceiptTotal('');
-    setIndex(0);
-    setMode('choose');
   };
+  const groceryRow=(g:GroceryChoice)=>{const need=needFor(g);return <div key={g.id} data-testid={`row-grocery-${g.id}`} className={`grid grid-cols-[24px_36px_minmax(0,1fr)_auto] items-center gap-3 rounded-2xl border border-border/60 px-3 py-3 transition ${g.checked?'bg-muted/60 opacity-65':''}`}>
+    <button onClick={()=>toggleChecked(g.id)} aria-label={g.checked?`Uncheck ${g.name}`:`Check ${g.name}`} data-testid={`checkbox-grocery-${g.id}`} className={`grid h-6 w-6 shrink-0 place-items-center rounded-full border ${g.checked?'border-primary bg-primary text-primary-foreground':'border-border bg-background text-transparent'}`}><Check size={13}/></button>
+    <span className="grid h-9 w-9 place-items-center rounded-xl bg-secondary/60 text-primary">{iconFor(iconKeyFor(g.name),19)}</span>
+    <div className="min-w-0"><p className={`truncate text-sm font-semibold ${g.checked?'line-through':''}`}>{g.name}</p><div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1"><span className="text-[10px] text-muted-foreground">{g.category}</span><label className="text-[10px] text-muted-foreground">at <select value={storeOf(g,data.prefs)} onChange={e=>update(g.id,{store:e.target.value})} className="max-w-[145px] rounded-md bg-background px-1 py-0.5 font-semibold text-primary" aria-label={`Store for ${g.name}`} data-testid={`select-store-${g.id}`}>{storeOptionsFor(data.prefs,storeOf(g,data.prefs)).map(name=><option key={name} value={name}>{name}</option>)}</select></label></div><p className={`mt-1 text-[10px] leading-relaxed ${need.noMealUses?'text-warning':'text-muted-foreground'}`} data-testid={`text-grocery-need-${g.id}`}>{need.noMealUses?need.usageLabel:`${need.quantityLabel} · ${need.usageLabel}`}</p></div>
+    <span className="text-right text-xs font-semibold" data-testid={`text-grocery-price-${g.id}`}>${costOf(g).toFixed(2)}{receiptPrice(g.name)&&<span className="mt-0.5 flex items-center justify-end gap-0.5 text-[9px] font-bold text-sunset-ocean"><Check size={10}/>based on your receipts</span>}</span>
+    {g.cheaperAlternative&&<button onClick={()=>applySwap(g.id)} className="col-start-3 justify-self-start rounded-full bg-warning-soft px-3 py-1.5 text-[10px] font-semibold text-warning hover:bg-warning-soft/70" data-testid={`button-swap-${g.id}`}>Swap for {g.cheaperAlternative} · save ${Math.max(0,costOf(g)-priceFor(g.cheaperPrice??g.priceEstimate*0.75,g.store)).toFixed(2)}</button>}
+    <button onClick={()=>update(g.id,{selected:false,checked:false})} aria-label={`Remove ${g.name} from list`} className="col-start-4 row-start-2 grid h-8 w-8 place-items-center rounded-full text-muted-foreground hover:bg-destructive/10 hover:text-destructive"><Trash2 size={15}/></button>
+  </div>;};
   return <div>
-    <div className="mb-8 flex flex-col justify-between gap-4 md:flex-row md:items-end"><div><h1 className="serif text-[40px] leading-[1.08] tracking-[-.04em] md:text-[52px]">The weekly<br className="md:hidden"/> shop.</h1><p className="mt-3 max-w-lg text-sm leading-relaxed text-muted-foreground">A few easy yes-or-no choices, and you’ve got a list ready for the market.</p></div><div className="flex flex-wrap gap-2 self-start md:self-auto"><button onClick={onScanReceipt} className="flex h-11 items-center justify-center gap-2 rounded-full border border-border bg-card px-4 text-xs font-semibold text-primary" data-testid="button-shop-scan-receipt"><ReceiptText size={15}/> Snap a receipt</button><button onClick={()=>setListImportOpen(true)} className="flex h-11 items-center justify-center gap-2 rounded-full border border-border bg-card px-4 text-xs font-semibold text-primary" data-testid="button-shop-paste-list"><ClipboardList size={15}/> Paste a list</button><button onClick={()=>setCustomOpen(true)} className="flex h-11 items-center justify-center gap-2 rounded-full bg-primary px-4 text-xs font-semibold text-primary-foreground" data-testid="button-add-custom-grocery"><Plus size={15}/> Add your own</button><button onClick={startOver} className="flex h-11 items-center justify-center gap-2 rounded-full border border-border bg-card px-4 text-xs font-semibold text-muted-foreground hover:text-primary" data-testid="button-reset-shop"><ArrowLeft size={15}/> Start fresh</button></div></div>
+    <div className="mb-8 flex flex-col justify-between gap-4 md:flex-row md:items-end"><div><h1 className="serif text-[40px] leading-[1.08] tracking-[-.04em] md:text-[52px]">The weekly<br className="md:hidden"/> shop.</h1><p className="mt-3 max-w-lg text-sm leading-relaxed text-muted-foreground">Swipe through each store’s list, and you’ve got a list ready for the market.</p></div><div className="flex flex-wrap gap-2 self-start md:self-auto"><button onClick={onScanReceipt} className="flex h-11 items-center justify-center gap-2 rounded-full border border-border bg-card px-4 text-xs font-semibold text-primary" data-testid="button-shop-scan-receipt"><ReceiptText size={15}/> Snap a receipt</button><button onClick={()=>setListImportOpen(true)} className="flex h-11 items-center justify-center gap-2 rounded-full border border-border bg-card px-4 text-xs font-semibold text-primary" data-testid="button-shop-paste-list"><ClipboardList size={15}/> Paste a list</button><button onClick={()=>setCustomOpen(true)} className="flex h-11 items-center justify-center gap-2 rounded-full bg-primary px-4 text-xs font-semibold text-primary-foreground" data-testid="button-add-custom-grocery"><Plus size={15}/> Add your own</button><button onClick={startOver} className="flex h-11 items-center justify-center gap-2 rounded-full border border-border bg-card px-4 text-xs font-semibold text-muted-foreground hover:text-primary" data-testid="button-reset-shop"><ArrowLeft size={15}/> Start fresh</button></div></div>
     <div className="mb-7"><PantryFirstPanel items={foodPantry} plannedDinnerCount={plannedMeals.length} suggestions={pantrySuggestions} pending={pantrySuggest.isPending} error={pantrySuggestError || null} onSuggest={suggestPantryMeals} onPlanSuggestion={planPantrySuggestion}/></div>
     <div className="mb-7 grid gap-3 md:grid-cols-[1fr_1.3fr]">
-      <section className="rounded-[22px] border border-border/70 bg-card p-5"><div className="mb-3 flex items-center gap-2 text-primary"><ShoppingCart size={17}/><span className="text-[10px] font-bold uppercase tracking-[.16em]">Your usual stop</span></div><label className="relative block"><select value={data.prefs.store} onChange={e=>updatePrefs({store:e.target.value})} className="field appearance-none pr-10" data-testid="select-store">{Object.keys(storeFactors).map(store=><option key={store}>{store}</option>)}</select><ChevronDown size={16} className="pointer-events-none absolute right-4 top-3.5 text-muted-foreground"/></label><p className="mt-2 text-[11px] text-muted-foreground">Store choice adjusts the estimate; prices are not live.</p></section>
+      <StoresPanel prefs={data.prefs} onChange={list=>setData({...data,prefs:prefsForStores(data.prefs,list)})}/>
       <section className={`celebrate rounded-[22px] p-5 ${underBudget?'is-celebrating bg-success-soft':'bg-error-soft'}`}><div className="flex items-center justify-between"><div><div className="flex items-center gap-2 text-primary"><CircleDollarSign size={17}/><span className="text-[10px] font-bold uppercase tracking-[.16em]">Weekly comfort zone</span></div><p className="serif mt-2 text-[26px]">${total.toFixed(2)} <span className="font-sans text-sm text-muted-foreground">of ${data.prefs.weeklyBudget.toFixed(0)}</span></p></div><div className="text-right"><span className="text-[10px] text-muted-foreground">Estimated total</span><p className={`text-sm font-bold ${total>data.prefs.weeklyBudget?'text-destructive':'text-success'}`}>{total>data.prefs.weeklyBudget?`$${(total-data.prefs.weeklyBudget).toFixed(2)} over`:`$${(data.prefs.weeklyBudget-total).toFixed(2)} left`}</p></div></div><input type="range" min="35" max="250" step="5" value={data.prefs.weeklyBudget} onChange={e=>updatePrefs({weeklyBudget:Number(e.target.value)})} className="mt-4 w-full accent-sunset-coral" aria-label="Weekly budget" data-testid="input-weekly-budget"/><div className="mt-1 flex justify-between text-[9px] text-muted-foreground"><span>$35</span><span>$250</span></div><p className="mt-2 text-[10px] text-muted-foreground">Illustrative estimate only · not live store pricing</p></section>
     </div>
-    {storeGroups.length>0&&<div className="mb-4 grid gap-2 sm:grid-cols-2">{storeGroups.map(([storeName,items])=><div key={storeName} className="flex items-center justify-between rounded-2xl border border-border/70 bg-card px-4 py-3"><span className="text-xs font-semibold text-muted-foreground">{storeName} · {items.length} {items.length===1?'item':'items'}</span><span className="text-sm font-bold">${items.reduce((sum,item)=>sum+costOf(item),0).toFixed(2)}</span></div>)}</div>}
-    {mode==='choose'&&<section className="overflow-hidden rounded-[28px] border border-border/70 bg-card soft-shadow">
-       <div className="flex items-center justify-between border-b border-border/60 px-5 py-4 md:px-7"><div><span className="text-[10px] font-bold uppercase tracking-[.18em] text-primary">Little decision {availableChoices.length?Math.min(index+1,availableChoices.length):0} of {availableChoices.length}</span><p className="mt-1 text-xs text-muted-foreground">Swipe right for yes, left for no — or tap a button.</p></div><button onClick={()=>setMode('review')} className="text-xs font-semibold text-primary underline underline-offset-4">See list {picked.length>0&&`(${picked.length})`}</button></div>
-      {!allDone&&current?<div className="px-5 py-6 md:px-10 md:py-9"><div className="mx-auto max-w-[580px]">
-         <div className={`swipe-card relative mx-auto max-w-[400px] touch-pan-y overflow-hidden rounded-[28px] bg-sunset-coral-soft p-7 text-center transition-transform duration-200 md:p-10 ${swipeDirection==='left'?'swipe-away-left':''} ${swipeDirection==='right'?'swipe-away-right':''}`} key={current.id} onPointerDown={e=>{swipeStart.current=e.clientX;}} onPointerUp={e=>{if(swipeStart.current===null)return;const delta=e.clientX-swipeStart.current;swipeStart.current=null;if(Math.abs(delta)>75){e.preventDefault();decide(delta>0);}}} onPointerCancel={()=>{swipeStart.current=null;}}>
-            <div className="absolute -right-14 -top-16 h-44 w-44 rounded-full border-[26px] border-secondary/70"/><span className="relative mx-auto mb-4 grid h-[92px] w-[92px] place-items-center rounded-[30px] bg-card/80 text-primary">{iconFor(iconKeyFor(current.name),43)}</span><span className="relative rounded-full bg-card/70 px-3 py-1 text-[10px] font-bold uppercase tracking-[.15em] text-muted-foreground">{current.category}</span><h2 className="serif relative mt-4 text-[34px]">{current.name}</h2><p className="relative mt-1 text-sm text-muted-foreground">Around ${costOf(current).toFixed(2)}{receiptPrice(current.name)&&<span className="ml-1 text-xs text-sunset-ocean" data-testid="text-current-receipt-price">· based on your receipts</span>}</p>
-            {currentNeed?.alreadyInPantry&&<p className="relative mx-auto mt-3 max-w-[330px] rounded-2xl border border-success bg-success-soft px-3 py-2 text-xs font-semibold text-success" data-testid="notice-already-in-pantry">You’ve already got {current.name} in your pantry.</p>}
-           {currentNeed&&<div className="relative mt-4 text-left"><GroceryNeedHint need={currentNeed}/></div>}
-           <label className="relative mx-auto mt-4 flex max-w-[245px] items-center justify-between gap-3 rounded-full bg-card/70 px-4 py-2 text-xs text-muted-foreground">Buying at <select value={current.store??'usual'} onChange={e=>update(current.id,{store:e.target.value})} className="max-w-[140px] bg-transparent text-right font-semibold outline-none" data-testid="select-current-item-store"><option value="usual">Usual grocer</option>{Object.keys(storeFactors).filter(store=>store!==data.prefs.store).map(store=><option key={store} value={store}>{store}</option>)}</select></label>
-           {budgetMode&&current.cheaperAlternative&&<div className="relative mt-4 flex flex-col items-center gap-2"><span className="inline-flex items-center gap-2 rounded-full bg-warning-soft px-3 py-2 text-xs font-medium text-warning"><ArrowDown size={14}/> A gentler swap: {current.cheaperAlternative} · ${priceFor(current.cheaperPrice??current.priceEstimate*0.75,current.store).toFixed(2)}</span><button onClick={acceptCheaperSwap} className="rounded-full border border-warning px-4 py-2 text-xs font-semibold text-warning hover:bg-warning-soft" data-testid="button-accept-budget-swap">Yes, choose the swap</button></div>}
-            <div className="relative mt-7 flex items-center justify-center gap-5"><button onClick={()=>decide(false)} aria-label={currentNeed?.alreadyInPantry?'Skip this item because it is already in the pantry':'Skip this grocery'} className={`grid h-[54px] w-[54px] place-items-center rounded-full border shadow-sm transition hover:scale-105 ${currentNeed?.alreadyInPantry?'border-success bg-success-soft text-success':'border-border bg-card text-muted-foreground hover:text-destructive'}`} data-testid="button-skip-grocery"><X size={22}/></button><span className="text-[10px] uppercase tracking-[.14em] text-muted-foreground">{currentNeed?.alreadyInPantry?'skip pantry match':'not this week'}</span><button onClick={()=>decide(true)} aria-label="Add this grocery" className="grid h-[60px] w-[60px] place-items-center rounded-full bg-primary text-primary-foreground shadow-sm transition hover:scale-105" data-testid="button-add-grocery"><Check size={24}/></button></div>
-        </div>
-        <div className="mt-5 flex flex-col items-center justify-between gap-3 sm:flex-row"><button onClick={()=>setBudgetMode(!budgetMode)} className={`flex items-center gap-2 rounded-full px-3 py-2 text-xs font-semibold ${budgetMode?'bg-warning-soft text-warning':'text-muted-foreground hover:bg-muted'}`} data-testid="button-budget-swaps"><CircleDollarSign size={15}/>{budgetMode?'Budget swaps on':'Keep it budget-friendly'}</button><button onClick={()=>setMode('review')} className="flex items-center gap-2 text-xs font-semibold text-primary">Skip the choices, see my list <ArrowRight size={14}/></button></div>
-         <div className="mt-6 flex justify-center gap-1.5">{availableChoices.map((g,i)=><span key={g.id} className={`h-1.5 rounded-full transition-all ${i<index?'w-4 bg-primary':i===index?'w-7 bg-accent':'w-1.5 bg-border'}`} />)}</div>
-      </div></div>:<div className="px-5 py-12 text-center"><span className="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-2xl bg-secondary text-primary"><CheckCircle2 size={25}/></span><h2 className="serif text-2xl">You’ve made all the little calls.</h2><p className="mt-2 text-sm text-muted-foreground">Your list is ready when you are.</p><button onClick={()=>setMode('review')} className="mt-5 rounded-full bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground">Review my list ({picked.length})</button></div>}
-    </section>}
-    {mode==='review'&&<section className="rounded-[28px] border border-border/70 bg-card p-5 soft-shadow md:p-8"><div className="mb-6 flex flex-col justify-between gap-3 sm:flex-row sm:items-end"><div><p className="text-[10px] font-bold uppercase tracking-[.17em] text-primary">A list made for you</p><h2 className="serif mt-1 text-[30px]">Market day, sorted.</h2><p className="mt-1 text-xs text-muted-foreground">{data.prefs.store} · {picked.length} things to pick up</p></div><button onClick={()=>{setMode('choose');setIndex(0);}} className="flex items-center gap-2 self-start rounded-full bg-secondary px-4 py-2 text-xs font-semibold text-primary"><ArrowLeft size={14}/> Make more choices</button></div>
+    {listGroups.length>0&&<div className="mb-4 grid gap-2 sm:grid-cols-2">{listGroups.map(({store,items})=><div key={store} className="flex items-center justify-between rounded-2xl border border-border/70 bg-card px-4 py-3"><span className="text-xs font-semibold text-muted-foreground">{store} · {items.length} {items.length===1?'item':'items'}</span><span className="text-sm font-bold">${items.reduce((sum,item)=>sum+costOf(item),0).toFixed(2)}</span></div>)}</div>}
+    {mode==='choose'&&<GroceryDeck key={deckStore} data={data} setData={setData} store={deckStore} onStoreChange={setDeckStore} onSeeList={()=>setMode('review')}/>}
+    {mode==='review'&&<section className="rounded-[28px] border border-border/70 bg-card p-5 soft-shadow md:p-8" data-testid="panel-grocery-list"><div className="mb-6 flex flex-col justify-between gap-3 sm:flex-row sm:items-end"><div><p className="text-[10px] font-bold uppercase tracking-[.17em] text-primary">A list made for you</p><h2 className="serif mt-1 text-[30px]">Market day, sorted.</h2><p className="mt-1 text-xs text-muted-foreground">{listGroups.length>1?`${listGroups.length} stores`:listGroups[0]?.store??data.prefs.store} · {picked.length} {picked.length===1?'thing':'things'} to pick up</p></div><button onClick={()=>openDeck(firstDeckStore(data))} className="flex items-center gap-2 self-start rounded-full bg-secondary px-4 py-2 text-xs font-semibold text-primary" data-testid="button-make-more-choices"><ArrowLeft size={14}/> Swipe a store’s list</button></div>
+      <div className="mb-5"><QuickAdd store={data.prefs.store} stores={stores} onAdd={quickAdd} testId="quick-add-list"/></div>
       {picked.length? <>
          {listComplete&&<div className="celebrate is-celebrating mb-4 rounded-2xl border border-success bg-success-soft px-4 py-3" data-testid="status-list-complete"><p className="text-sm font-bold text-success">Basket ready — every little thing is checked off.</p><p className="mt-1 text-xs text-muted-foreground">That’s one tidy trip to the shops.</p></div>}
          {total>data.prefs.weeklyBudget&&<div className="mb-4 rounded-2xl bg-error-soft px-4 py-3 text-sm text-destructive">You’re ${((total-data.prefs.weeklyBudget)).toFixed(2)} over your target. Lower-cost swaps below will keep your list flexible.</div>}
-        <div className="space-y-2">{picked.map(g=>{const need=needFor(g);return <div key={g.id} data-testid={`row-grocery-${g.id}`} className={`grid grid-cols-[24px_36px_minmax(0,1fr)_auto] items-center gap-3 rounded-2xl border border-border/60 px-3 py-3 transition ${g.checked?'bg-muted/60 opacity-65':''}`}>
-          <button onClick={()=>toggleChecked(g.id)} aria-label={g.checked?`Uncheck ${g.name}`:`Check ${g.name}`} data-testid={`checkbox-grocery-${g.id}`} className={`grid h-6 w-6 shrink-0 place-items-center rounded-full border ${g.checked?'border-primary bg-primary text-primary-foreground':'border-border bg-background text-transparent'}`}><Check size={13}/></button>
-          <span className="grid h-9 w-9 place-items-center rounded-xl bg-secondary/60 text-primary">{iconFor(iconKeyFor(g.name),19)}</span>
-          <div className="min-w-0"><p className={`truncate text-sm font-semibold ${g.checked?'line-through':''}`}>{g.name}</p><div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1"><span className="text-[10px] text-muted-foreground">{g.category}</span><label className="text-[10px] text-muted-foreground">at <select value={g.store??'usual'} onChange={e=>update(g.id,{store:e.target.value})} className="max-w-[145px] rounded-md bg-background px-1 py-0.5 font-semibold text-primary" aria-label={`Store for ${g.name}`} data-testid={`select-store-${g.id}`}><option value="usual">Usual grocer ({data.prefs.store})</option>{Object.keys(storeFactors).filter(store=>store!==data.prefs.store).map(store=><option key={store} value={store}>{store}</option>)}</select></label></div><p className={`mt-1 text-[10px] leading-relaxed ${need.noMealUses?'text-warning':'text-muted-foreground'}`} data-testid={`text-grocery-need-${g.id}`}>{need.noMealUses?need.usageLabel:`${need.quantityLabel} · ${need.usageLabel}`}</p></div>
-          <span className="text-right text-xs font-semibold" data-testid={`text-grocery-price-${g.id}`}>${costOf(g).toFixed(2)}{receiptPrice(g.name)&&<span className="mt-0.5 flex items-center justify-end gap-0.5 text-[9px] font-bold text-sunset-ocean"><Check size={10}/>based on your receipts</span>}</span>
-           {g.cheaperAlternative&&<button onClick={()=>applySwap(g.id)} className="col-start-3 justify-self-start rounded-full bg-warning-soft px-3 py-1.5 text-[10px] font-semibold text-warning hover:bg-warning-soft/70" data-testid={`button-swap-${g.id}`}>Swap for {g.cheaperAlternative} · save ${Math.max(0,costOf(g)-priceFor(g.cheaperPrice??g.priceEstimate*0.75,g.store)).toFixed(2)}</button>}
-          <button onClick={()=>update(g.id,{selected:false,checked:false})} aria-label={`Remove ${g.name} from list`} className="col-start-4 row-start-2 grid h-8 w-8 place-items-center rounded-full text-muted-foreground hover:bg-destructive/10 hover:text-destructive"><Trash2 size={15}/></button>
-        </div>})}</div>
+        <div className="space-y-6">{listGroups.map(({store,items})=><div key={store} data-testid={`group-store-${store.toLowerCase().replace(/[^a-z0-9]+/g,'-')}`}>
+          <div className="mb-2 flex items-center justify-between gap-3"><div className="min-w-0"><h3 className="serif truncate text-[21px] leading-tight">{store}</h3><p className="text-[11px] text-muted-foreground">{items.filter(g=>g.checked).length} of {items.length} in the basket · ${items.reduce((sum,item)=>sum+costOf(item),0).toFixed(2)}</p></div><button onClick={()=>openDeck(store)} className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-border bg-background px-3 text-[11px] font-semibold text-primary" data-testid={`button-swipe-store-${store.toLowerCase().replace(/[^a-z0-9]+/g,'-')}`}><Heart size={13}/> Swipe {store}</button></div>
+          <div className="space-y-2">{items.map(groceryRow)}</div>
+          <div className="mt-2"><QuickAdd store={store} onAdd={quickAdd} testId={`quick-add-${store.toLowerCase().replace(/[^a-z0-9]+/g,'-')}`}/></div>
+        </div>)}</div>
           <div className="mt-6 border-t border-border/70 pt-5"><div className="flex items-end justify-between"><div><p className="text-xs text-muted-foreground">{picked.some(g=>receiptPrice(g.name))?`${picked.filter(g=>receiptPrice(g.name)).length} of ${picked.length} priced from your receipts · the rest are estimates`:'Store-adjusted estimate · not live store prices'}</p><p className="serif mt-1 text-2xl">Estimated total</p></div><p className="serif text-[32px]">${total.toFixed(2)}</p></div><div className={`celebrate mt-3 rounded-2xl px-4 py-3 text-xs ${underBudget?'is-celebrating bg-success-soft text-success':'bg-error-soft text-destructive'}`}>{total>data.prefs.weeklyBudget?`A little over your $${data.prefs.weeklyBudget} comfort zone. Try one of the lower-cost swaps above.`:`Lovely. You’re $${(data.prefs.weeklyBudget-total).toFixed(2)} under your weekly comfort zone.`}</div></div>
           {checkedPicked.length>0&&<div className="mt-5 flex flex-col gap-3 rounded-2xl bg-sunset-sun-soft p-4 sm:flex-row sm:items-center sm:justify-between"><div><p className="text-sm font-bold text-primary">{checkedPicked.length} {checkedPicked.length===1?'item':'items'} ready to record</p><p className="mt-1 text-[11px] text-muted-foreground">Estimated ${checkedTotal.toFixed(2)} · recorded to your pantry and weekly recap.</p></div><button onClick={()=>{setReceiptTotal('');setFinishShoppingOpen(true);}} className="bouncy inline-flex h-11 items-center justify-center gap-2 rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground" data-testid="button-finish-shopping">Finish this shop <CheckCircle2 size={16}/></button></div>}
-      </>:<div className="rounded-2xl border border-dashed border-border px-5 py-10 text-center"><div className="mx-auto mb-3 grid h-12 w-12 place-items-center rounded-2xl bg-secondary text-primary"><ListChecks size={22}/></div><h3 className="serif text-xl">Your list is taking a breather.</h3><p className="mt-1 text-sm text-muted-foreground">Say yes to a few things and they’ll show up here.</p><button onClick={()=>{setMode('choose');setIndex(0);}} className="mt-4 rounded-full bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground">Pick a few groceries</button></div>}
+      </>:<div className="rounded-2xl border border-dashed border-border px-5 py-10 text-center"><div className="mx-auto mb-3 grid h-12 w-12 place-items-center rounded-2xl bg-secondary text-primary"><ListChecks size={22}/></div><h3 className="serif text-xl">Your list is taking a breather.</h3><p className="mt-1 text-sm text-muted-foreground">Type something above, or swipe through a store’s list.</p><button onClick={()=>openDeck(firstDeckStore(data))} className="mt-4 rounded-full bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground">Swipe a store’s list</button></div>}
     </section>}
-    <div className="mt-5 flex items-center gap-2 text-[11px] text-muted-foreground"><CheckCircle2 size={14} className="text-primary"/>Check things off as they make it into your basket. Your list saves on this device.</div>
+    <div className="mt-5 flex items-center gap-2 text-[11px] text-muted-foreground"><CheckCircle2 size={14} className="text-primary"/>Check things off as they make it into your basket. Your list syncs across your household’s phones.</div>
       {listImportOpen&&<ListImportFlow initialText={sharedList} initialTarget='groceries' groceries={data.groceries} pantry={data.pantry} onClose={()=>setListImportOpen(false)} onSave={(target,rows)=>{setData(applyListImport(data,target,rows));setListImportOpen(false);if(target==='groceries')setMode('review');}}/>}
-      {noMealConfirmation&&<Modal title={`Add ${noMealConfirmation.name}?`} onClose={()=>setNoMealConfirmation(null)}><div className="space-y-4"><div className="rounded-2xl bg-warning-soft p-4"><p className="text-sm font-semibold">Nothing in this week’s dinner plan uses {noMealConfirmation.name} yet.</p><p className="mt-1 text-xs leading-relaxed text-muted-foreground">You can still add it if you’d like it around. Or skip it and keep the list focused on planned meals.</p></div><div className="flex gap-2"><button onClick={()=>{commitDecision(noMealConfirmation,false);setNoMealConfirmation(null);}} className="flex-1 rounded-full border border-border py-3 text-sm font-semibold text-muted-foreground" data-testid="button-skip-unplanned-grocery">Skip for now</button><button onClick={()=>{commitDecision(noMealConfirmation,true);setNoMealConfirmation(null);}} className="flex-1 rounded-full bg-primary py-3 text-sm font-semibold text-primary-foreground" data-testid="button-add-unplanned-grocery">Add anyway</button></div></div></Modal>}
-      {duplicateConfirmation&&<Modal title={needFor(duplicateConfirmation).fullyCovered?'Already in your pantry':'Pantry match found'} onClose={()=>setDuplicateConfirmation(null)}><div className="space-y-4"><div className="rounded-2xl bg-success-soft p-4"><p className="text-sm font-semibold">{needFor(duplicateConfirmation).fullyCovered?`You’ve already got enough ${duplicateConfirmation.name} for the meals planned.`:`There’s already ${needFor(duplicateConfirmation).pantryMatches.join(', ')} in your pantry.`}</p><p className="mt-1 text-xs leading-relaxed text-muted-foreground">{needFor(duplicateConfirmation).fullyCovered?'Skipping this duplicate can save a little money and make room for what you need next.':'The planned amount may be different, so you can still add more if the pantry amount will not cover your meals.'}</p></div><div className="flex gap-2"><button onClick={()=>{commitDecision(duplicateConfirmation,false);setDuplicateConfirmation(null);}} className="flex-1 rounded-full border border-border py-3 text-sm font-semibold text-muted-foreground" data-testid="button-skip-duplicate-grocery">{needFor(duplicateConfirmation).fullyCovered?'Skip duplicate':'Skip for now'}</button><button onClick={()=>{commitDecision(duplicateConfirmation,true);setDuplicateConfirmation(null);}} className="flex-1 rounded-full bg-primary py-3 text-sm font-semibold text-primary-foreground" data-testid="button-buy-duplicate-grocery">Add more</button></div></div></Modal>}
      {customOpen&&<Modal title="Add something to the deck" onClose={()=>setCustomOpen(false)}><div className="space-y-4">
       <Field label="Item name"><input autoFocus value={customName} onChange={e=>setCustomName(e.target.value)} placeholder="e.g. Dish soap or garlic" className="field" data-testid="input-custom-grocery-name"/></Field>
       <div className="grid grid-cols-2 gap-3"><Field label="Kind"><select value={customCategory} onChange={e=>setCustomCategory(e.target.value as Category)} className="field" data-testid="select-custom-grocery-category">{['Produce','Dairy','Pantry','Protein','Bakery','Household','Other'].map(option=><option key={option}>{option}</option>)}</select></Field><Field label="Estimated price"><input type="number" min="0" step="0.25" value={customPrice} onChange={e=>setCustomPrice(e.target.value)} className="field" data-testid="input-custom-grocery-price"/></Field></div>
-      <Field label="Buy at"><select value={customStore} onChange={e=>setCustomStore(e.target.value)} className="field" data-testid="select-custom-grocery-store"><option value="usual">Usual grocer ({data.prefs.store})</option>{Object.keys(storeFactors).filter(store=>store!==data.prefs.store).map(store=><option key={store} value={store}>{store}</option>)}</select></Field>
-      <button onClick={saveCustomGrocery} className="w-full rounded-full bg-primary py-3 font-semibold text-primary-foreground" data-testid="button-save-custom-grocery">Add to this week’s choices</button>
+      <Field label="Buy at"><select value={customStore||data.prefs.store} onChange={e=>setCustomStore(e.target.value)} className="field" data-testid="select-custom-grocery-store">{storeOptionsFor(data.prefs).map(name=><option key={name} value={name}>{name}</option>)}</select></Field>
+      <button onClick={saveCustomGrocery} className="w-full rounded-full bg-primary py-3 font-semibold text-primary-foreground" data-testid="button-save-custom-grocery">Add to the {customStore||data.prefs.store} deck</button>
     </div></Modal>}
       {finishShoppingOpen&&<Modal title="A little shopping win" onClose={()=>setFinishShoppingOpen(false)}><div className="space-y-4"><div className="rounded-2xl bg-sunset-sun-soft p-4"><p className="text-sm font-bold">{checkedPicked.length} items added to your pantry</p><p className="mt-1 text-xs text-muted-foreground">Store estimate: ${checkedTotal.toFixed(2)}. You can add the receipt total if you have it.</p></div><Field label="Actual receipt total (optional)"><input type="number" min="0" step="0.01" value={receiptTotal} onChange={event=>setReceiptTotal(event.target.value)} placeholder={`Use estimate: $${checkedTotal.toFixed(2)}`} className="field" data-testid="input-receipt-total"/></Field>{receiptInvalid&&<p role="alert" className="text-xs font-semibold text-destructive">Enter a receipt total of zero or more, or leave it blank.</p>}<p className="text-[11px] leading-relaxed text-muted-foreground">We’ll save the store for each item and use your current ${data.prefs.weeklyBudget.toFixed(0)} weekly budget in the recap.</p><button onClick={finishShopping} disabled={receiptInvalid} className="w-full rounded-full bg-primary py-3 font-semibold text-primary-foreground disabled:opacity-50" data-testid="button-save-purchase">Save this shopping trip</button></div></Modal>}
   </div>;
@@ -1538,6 +1702,7 @@ export function KitchenShell(){
   const [inviteUrl,setInviteUrl]=useState('');
   const [inviteExpiresAt,setInviteExpiresAt]=useState('');
   const [inviteError,setInviteError]=useState('');
+  const [inviteNotice,setInviteNotice]=useState('');
   const [copiedInvite,setCopiedInvite]=useState(false);
   const [localChoiceVersion,setLocalChoiceVersion]=useState(0);
   const [isHydrated,setIsHydrated]=useState(false);
@@ -1975,16 +2140,33 @@ export function KitchenShell(){
     });
   };
 
-  const createHouseholdInvite=()=>{
-    setInviteError('');setInviteUrl('');setCopiedInvite(false);
-    createInviteMutation.mutate(undefined,{
+  const createHouseholdInvite=(email?:string)=>{
+    setInviteError('');setInviteUrl('');setCopiedInvite(false);setInviteNotice('');
+    const address=email?.trim()??'';
+    createInviteMutation.mutate({data:address?{email:address}:{}},{
       onSuccess:invite=>{
         const url=new URL(`${webOrigin()}/`);
         url.searchParams.set('invite',invite.inviteCode);
         setInviteUrl(url.toString());setInviteExpiresAt(invite.expiresAt);
+        if(!address)return;
+        setInviteNotice(invite.emailStatus==='sent'
+          ?`Sent to ${address}. They can join straight from the email.`
+          :invite.emailStatus==='limit'
+            ?'That’s a lot of emailed invites for one day. Copy the link below and send it yourself.'
+            :invite.emailStatus==='unavailable'
+              ?'Email invites aren’t switched on yet. Copy the link below and send it yourself.'
+              :`We couldn’t email ${address} just now. Copy the link below and send it yourself.`);
       },
       onError:error=>setInviteError(apiErrorDetails(error).message),
     });
+  };
+
+  // An invite opened while already in a household: keep this one and forget the invite.
+  const dismissInvite=()=>{
+    setInviteCode('');
+    try{sessionStorage.removeItem(`${STORAGE}:pending-invite`);}catch{/* nothing pending */}
+    const params=new URLSearchParams(window.location.search);
+    if(params.has('invite')){params.delete('invite');const rest=params.toString();window.history.replaceState(window.history.state,'',`${window.location.pathname}${rest?`?${rest}`:''}`);}
   };
 
   const copyInvite=async()=>{
@@ -2064,20 +2246,24 @@ export function KitchenShell(){
   const recap=buildWeeklyRecap({purchases:data.purchases,foodUses:data.foodUses,mealsMade:data.mealsMade,overbuyAvoided:data.overbuyAvoided,currentBudget:data.prefs.weeklyBudget});
   const hasHistory=data.purchases.some(event=>!event.isDemo)||data.foodUses.some(event=>!event.isDemo)||data.mealsMade.some(event=>!event.isDemo)||data.savingsGoals.length>0;
   const showSetup=!setupDone&&!hasHistory;
-  return <RoutedErrorBoundary><AppShell household={household} user={auth.user!} inviteUrl={inviteUrl} inviteExpiresAt={inviteExpiresAt} inviteError={inviteError} invitePending={createInviteMutation.isPending} copiedInvite={copiedInvite} syncError={syncError} syncConflict={syncConflict} onCreateInvite={createHouseholdInvite} onCopyInvite={()=>{void copyInvite();}} onRetrySync={retrySync} onReloadShared={reloadShared} onMergeLocalChanges={mergeLocalChanges} onSignOut={auth.logout} celebrationsOn={celebrationsOn} onToggleCelebrations={toggleCelebrations}><Switch>
+  return <RoutedErrorBoundary><AppShell household={household} user={auth.user!} inviteUrl={inviteUrl} inviteExpiresAt={inviteExpiresAt} inviteError={inviteError} inviteNotice={inviteNotice} invitePending={createInviteMutation.isPending} copiedInvite={copiedInvite} syncError={syncError} syncConflict={syncConflict} onCreateInvite={createHouseholdInvite} onCopyInvite={()=>{void copyInvite();}} onRetrySync={retrySync} onReloadShared={reloadShared} onMergeLocalChanges={mergeLocalChanges} onSignOut={auth.logout} celebrationsOn={celebrationsOn} onToggleCelebrations={toggleCelebrations}><Switch>
     <Route path="/"><SavingsHomePage data={data} setData={updateAppData} levelProgress={householdLevel} levelCelebrating={pendingLevelCelebration} onLevelCelebrationEnd={onLevelCelebrationEnd} onRemoveDemo={removeDemo}/></Route>
     <Route path="/pantry"><PantryPage data={data} setData={updateAppData} onTryDemo={tryDemo} onScanReceipt={openReceiptScan}/></Route>
     <Route path="/meals"><MealsPage data={data} setData={updateAppData}/></Route>
     <Route path="/shop"><ShopPage data={data} setData={updateAppData} onScanReceipt={openReceiptScan}/></Route>
     <Route path="/spending"><SpendingPage purchases={data.purchases} currentBudget={data.prefs.weeklyBudget} usualStore={data.prefs.store} onSavePurchase={savePurchase} onScanReceipt={openReceiptScan}/></Route>
-    <Route path="/together"><WeeklyMatchPage weekStart={mondayOf(localDateKey())} meals={visibleMeals(data)} groceries={data.groceries} pantryNames={data.pantry.map(item=>item.name)} pantry={data.pantry} usualStore={data.prefs.store} onMatch={handleMatch}/></Route>
+    <Route path="/together"><WeeklyMatchPage weekStart={mondayOf(localDateKey())} meals={visibleMeals(data)} groceries={data.groceries} pantryNames={data.pantry.map(item=>item.name)} pantry={data.pantry} usualStore={data.prefs.store} onMatch={handleMatch} groceryDeck={<SwipeGroceryDeck data={data} setData={updateAppData}/>}/></Route>
     <Route path="/friends"><FriendsPage currentUserId={auth.user!.id} meals={data.meals} inviteCode={new URLSearchParams(window.location.search).get('inviteCode')} onSaveRecipe={recipe=>{const copy:Meal={...recipe,id:crypto.randomUUID(),category:recipe.category as MealCategory};updateAppData({...data,meals:[...data.meals,copy]});}}/></Route>
     <Route path="/share"><ShareTargetPage/></Route>
     <Route path="/recap"><RecapPage summary={recap}/></Route>
     <Route path="/account"><AccountPage user={auth.user!} household={household} onSignOut={auth.logout}/></Route>
     <Route component={NotFound}/>
   </Switch>
-  {showSetup&&<HouseholdSetupSteps householdName={household.name} memberCount={household.memberCount} inviteUrl={inviteUrl} invitePending={createInviteMutation.isPending} inviteError={inviteError} onCreateInvite={createHouseholdInvite} store={data.prefs.store} weeklyBudget={data.prefs.weeklyBudget} onSavePrefs={prefs=>updateAppData({...dataRef.current,prefs:{...dataRef.current.prefs,...prefs}})} onSaveGoal={goal=>{const current=dataRef.current;if(current.savingsGoals.length>=3)return;updateAppData({...current,savingsGoals:[...current.savingsGoals,{id:crypto.randomUUID(),name:goal.name,emoji:goal.emoji,targetAmount:goal.targetAmount,createdAt:new Date().toISOString(),isActive:!current.savingsGoals.some(item=>item.isActive),includeTargetOnRecap:false}]});}} onFinish={finishSetup}/>}
+  {inviteCode&&<Modal title="Join another household?" onClose={dismissInvite}><div className="space-y-4" data-testid="sheet-switch-household">
+    <p className="text-sm leading-relaxed text-muted-foreground">You opened an invite to another household. Each account belongs to one household, so joining means leaving {household.name}.</p>
+    <LeaveHousehold household={household} userId={auth.user!.id} inviteCode={inviteCode} onCancel={dismissInvite}/>
+  </div></Modal>}
+  {showSetup&&<HouseholdSetupSteps householdName={household.name} memberCount={household.memberCount} inviteUrl={inviteUrl} invitePending={createInviteMutation.isPending} inviteError={inviteError} inviteNotice={inviteNotice} onCreateInvite={createHouseholdInvite} stores={householdStores(data.prefs)} weeklyBudget={data.prefs.weeklyBudget} onSavePrefs={prefs=>updateAppData({...dataRef.current,prefs:prefsForStores({...dataRef.current.prefs,weeklyBudget:prefs.weeklyBudget},prefs.stores)})} onSaveGoal={goal=>{const current=dataRef.current;if(current.savingsGoals.length>=3)return;updateAppData({...current,savingsGoals:[...current.savingsGoals,{id:crypto.randomUUID(),name:goal.name,emoji:goal.emoji,targetAmount:goal.targetAmount,createdAt:new Date().toISOString(),isActive:!current.savingsGoals.some(item=>item.isActive),includeTargetOnRecap:false}]});}} onFinish={finishSetup}/>}
   <ReceiptScanFlow ref={receiptFlowRef} pantry={data.pantry} purchases={data.purchases} weeklyBudget={data.prefs.weeklyBudget} isFood={name=>categoryGuess(name)!=='Household'} onSave={saveReceipt}/>
   {celebrationsOn&&!showSetup&&activeCelebration&&<BodyPortal><CelebrationOverlay key={activeCelebration.key} celebration={activeCelebration} onDismiss={()=>markCelebrationsSeen([activeCelebration.key])}/></BodyPortal>}
   </AppShell></RoutedErrorBoundary>

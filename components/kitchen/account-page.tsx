@@ -2,22 +2,13 @@
 
 import { hasAiConsent, isNativeApp, setAiConsent, webOrigin } from '@/lib/platform';
 import { type FormEvent, useState } from 'react';
-import { AlertTriangle, LogOut, Mail, Sparkles, Trash2, UserRound } from 'lucide-react';
+import { AlertTriangle, LogOut, Mail, Sparkles, Trash2, UserRound, UsersRound } from 'lucide-react';
 import { useDeleteAccount } from '@/lib/api/client';
 import type { AuthUser, HouseholdSummary } from '@/lib/api/client';
 import { supabase } from '@/lib/supabase/client';
 import { revealOnMount } from '@/lib/viewport';
-
-const STORAGE = 'pantry-pal-v1';
-
-/** Clears this person's kitchen copy from the device after their account is gone. */
-function forgetDeviceData(userId: string) {
-  try {
-    for (const key of Object.keys(localStorage)) {
-      if (key.startsWith(STORAGE) && (key.includes(userId) || key === `${STORAGE}:owner`)) localStorage.removeItem(key);
-    }
-  } catch { /* nothing stored, or storage unavailable */ }
-}
+import { forgetAccountOnDevice } from '@/lib/device-data';
+import { LeaveHousehold } from '@/components/leave-household';
 
 function Card({ children, testId }: { children: React.ReactNode; testId: string }) {
   return <section className="mb-5 rounded-[26px] border border-border bg-card p-5 sm:p-6" data-testid={testId}>{children}</section>;
@@ -62,7 +53,7 @@ export default function AccountPage({ user, household, onSignOut }: { user: Auth
     setDeleteError('');
     deleteAccount.mutate(undefined, {
       onSuccess: async () => {
-        forgetDeviceData(user.id);
+        forgetAccountOnDevice(user.id);
         await supabase.auth.signOut({ scope: 'local' });
         window.location.href = '/';
       },
@@ -92,6 +83,11 @@ export default function AccountPage({ user, household, onSignOut }: { user: Auth
         <input type="checkbox" role="switch" checked={aiAllowed} onChange={event => { setAiConsent(event.target.checked); setAiAllowed(event.target.checked); }} className="h-5 w-9 cursor-pointer accent-[#D87163]" data-testid="switch-account-ai"/>
       </label>
     </Card>}
+
+    <Card testId="card-account-household">
+      <CardTitle icon={<UsersRound size={18}/>} title="Your household" note={sharedHousehold ? `You share ${household.name} with ${household.memberCount - 1 === 1 ? 'one other person' : `${household.memberCount - 1} others`}. Leave it to start your own kitchen or join another.` : `You’re the only one in ${household.name} so far. Leave it to join someone else’s kitchen.`}/>
+      <LeaveHousehold household={household} userId={user.id}/>
+    </Card>
 
     <Card testId="card-account-sign-out">
       <CardTitle icon={<UserRound size={18}/>} title="Sign out" note="Leave this phone signed out. Your kitchen is saved and waiting when you sign back in."/>

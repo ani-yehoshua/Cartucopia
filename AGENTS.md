@@ -53,6 +53,10 @@ A household-first kitchen app: pantry tracking, meal planning, shared grocery li
 - Account deletion (`DELETE /api/account`, Household → Account) is required by the App Store: it removes the sign-in and everything only that person owns. A shared household passes to the longest-standing member; the last member out deletes the household and its stored files.
 - Apple's reviewers sign in with `APP_REVIEW_EMAIL` and the fixed 10-digit `APP_REVIEW_CODE` (`/api/auth/review-sign-in`); with either unset the route answers 404 for everything.
 - The installed web app (PWA) uses `public/manifest.webmanifest` and `public/sw.js`. Its share target is GET `/share?title&text&url`: a lone link opens the recipe link import on Meals, anything else opens the list review on Shop.
+- Households shop at several stores: `prefs.stores` (usual store first, at most 12; `prefs.store` stays the usual one). Each grocery has a `store` ('usual' or a name); the Shop list is grouped by store with a quick-add row per store (`lib/grocery-stores.ts`).
+- The grocery swipe deck (Shop, and Groceries on the Swipe tab) goes through one store's whole list; one yes puts it on that store's list (no partner match needed), and the end of the deck offers quick add and the next store. Dinners keep the all-members match.
+- Leaving a household (`POST /api/household/leave`, Account → Your household) passes it to the longest-standing member; the last member out deletes it and its stored files. With `inviteCode`, the invite is checked and joined in the same transaction, which is how opening an invite while already in a household switches households.
+- Invites can be emailed through Resend (`lib/server/email.ts`, `RESEND_API_KEY`, sender `SUPPORT_FROM_EMAIL`). Only `emailed_at` is stored, never the invitee's address; at most 10 emailed invites per household per day. Without the key the app falls back to the copyable link.
 - See `docs/household-sharing.md` and `docs/waste-stats-honesty.md` for the sharing model and how waste/savings stats must be counted.
 
 ## Product

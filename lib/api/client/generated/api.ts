@@ -25,6 +25,7 @@ import type {
   ApiError,
   AuthUserEnvelope,
   CreateHouseholdInput,
+  CreateHouseholdInviteInput,
   DetectedGroceryItem,
   FriendChallenge,
   FriendChallengeInput,
@@ -46,6 +47,8 @@ import type {
   HouseholdStateEnvelope,
   HouseholdStateUpdate,
   JoinHouseholdInput,
+  LeaveHouseholdInput,
+  LeaveHouseholdResult,
   MealPhoto,
   MealPhotoInput,
   MealPhotoUpload,
@@ -1521,14 +1524,20 @@ export const getCreateHouseholdInviteUrl = () => {
 };
 
 /**
- * @summary Create a single-use household invite
+ * @summary Create a single-use household invite, optionally emailing it
  */
 export const createHouseholdInvite = async (
+  createHouseholdInviteInput?: CreateHouseholdInviteInput,
   options?: Parameters<typeof customFetch>[1],
 ): Promise<HouseholdInvite> => {
   return customFetch<HouseholdInvite>(getCreateHouseholdInviteUrl(), {
     ...options,
     method: "POST",
+    headers: getHeaders(
+      { "Content-Type": "application/json" },
+      options?.headers,
+    ),
+    body: JSON.stringify(createHouseholdInviteInput),
   });
 };
 
@@ -1542,14 +1551,14 @@ export const getCreateHouseholdInviteMutationOptions = <
   mutation?: UseMutationOptions<
     Awaited<ReturnType<typeof createHouseholdInvite>>,
     TError,
-    void,
+    CreateHouseholdInviteMutationVariables,
     TContext
   >;
   request?: SecondParameter<typeof customFetch>;
 }): UseMutationOptions<
   Awaited<ReturnType<typeof createHouseholdInvite>>,
   TError,
-  void,
+  CreateHouseholdInviteMutationVariables,
   TContext
 > => {
   const mutationKey = getCreateHouseholdInviteMutationKey();
@@ -1563,9 +1572,11 @@ export const getCreateHouseholdInviteMutationOptions = <
 
   const mutationFn: MutationFunction<
     Awaited<ReturnType<typeof createHouseholdInvite>>,
-    void
-  > = () => {
-    return createHouseholdInvite(requestOptions);
+    CreateHouseholdInviteMutationVariables
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return createHouseholdInvite(data, requestOptions);
   };
 
   return { mutationFn, ...mutationOptions };
@@ -1574,10 +1585,14 @@ export const getCreateHouseholdInviteMutationOptions = <
 export type CreateHouseholdInviteMutationResult = NonNullable<
   Awaited<ReturnType<typeof createHouseholdInvite>>
 >;
-
+export type CreateHouseholdInviteMutationBody =
+  BodyType<CreateHouseholdInviteInput> | undefined;
 export type CreateHouseholdInviteMutationError = ErrorType<ApiError>;
+export type CreateHouseholdInviteMutationVariables = {
+  data?: BodyType<CreateHouseholdInviteInput>;
+};
 
-/** @summary Create a single-use household invite */
+/** @summary Create a single-use household invite, optionally emailing it */
 export const useCreateHouseholdInvite = <
   TError = ErrorType<ApiError>,
   TContext = unknown,
@@ -1586,7 +1601,7 @@ export const useCreateHouseholdInvite = <
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof createHouseholdInvite>>,
       TError,
-      void,
+      CreateHouseholdInviteMutationVariables,
       TContext
     >;
     request?: SecondParameter<typeof customFetch>;
@@ -1595,13 +1610,113 @@ export const useCreateHouseholdInvite = <
 ): UseMutationResult<
   Awaited<ReturnType<typeof createHouseholdInvite>>,
   TError,
-  void,
+  CreateHouseholdInviteMutationVariables,
   TContext
 > => {
   return useMutation(
     getCreateHouseholdInviteMutationOptions(options),
     queryClient,
   );
+};
+
+export const getLeaveHouseholdUrl = () => {
+  return `/api/household/leave`;
+};
+
+/**
+ * Removes the member from their household so they can start or join another. A household with others still in it passes to the longest-standing member; the last member out deletes it, with its shared data and stored files. With an invite code, the invite is checked first and joined in the same step, so nothing changes if it can't be used.
+ * @summary Leave the current household
+ */
+export const leaveHousehold = async (
+  leaveHouseholdInput?: LeaveHouseholdInput,
+  options?: Parameters<typeof customFetch>[1],
+): Promise<LeaveHouseholdResult> => {
+  return customFetch<LeaveHouseholdResult>(getLeaveHouseholdUrl(), {
+    ...options,
+    method: "POST",
+    headers: getHeaders(
+      { "Content-Type": "application/json" },
+      options?.headers,
+    ),
+    body: JSON.stringify(leaveHouseholdInput),
+  });
+};
+
+export const getLeaveHouseholdMutationKey = () => ["leaveHousehold"] as const;
+
+export const getLeaveHouseholdMutationOptions = <
+  TError = ErrorType<ApiError>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof leaveHousehold>>,
+    TError,
+    LeaveHouseholdMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof leaveHousehold>>,
+  TError,
+  LeaveHouseholdMutationVariables,
+  TContext
+> => {
+  const mutationKey = getLeaveHouseholdMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof leaveHousehold>>,
+    LeaveHouseholdMutationVariables
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return leaveHousehold(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type LeaveHouseholdMutationResult = NonNullable<
+  Awaited<ReturnType<typeof leaveHousehold>>
+>;
+export type LeaveHouseholdMutationBody =
+  BodyType<LeaveHouseholdInput> | undefined;
+export type LeaveHouseholdMutationError = ErrorType<ApiError>;
+export type LeaveHouseholdMutationVariables = {
+  data?: BodyType<LeaveHouseholdInput>;
+};
+
+/**
+ * Removes the member from their household so they can start or join another. A household with others still in it passes to the longest-standing member; the last member out deletes it, with its shared data and stored files. With an invite code, the invite is checked first and joined in the same step, so nothing changes if it can't be used.
+ * @summary Leave the current household
+ */
+export const useLeaveHousehold = <
+  TError = ErrorType<ApiError>,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof leaveHousehold>>,
+      TError,
+      LeaveHouseholdMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof leaveHousehold>>,
+  TError,
+  LeaveHouseholdMutationVariables,
+  TContext
+> => {
+  return useMutation(getLeaveHouseholdMutationOptions(options), queryClient);
 };
 
 export const getJoinHouseholdUrl = () => {

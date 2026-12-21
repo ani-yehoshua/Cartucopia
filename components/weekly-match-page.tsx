@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { PointerEvent } from 'react';
+import type { PointerEvent, ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   getGetWeeklyPlanningQueryKey,
@@ -53,6 +53,8 @@ export type WeeklyMatchPageProps = {
   pantry?: FridgeFirstPantryItem[];
   /** Called once per newly matched card this device notices. */
   onMatch?: (match: { kind: MatchKind; weekStart: string; candidate: WeeklyPlanningCandidate }) => void;
+  /** The grocery side: a store-by-store swipe that adds straight to the shared list (one yes is enough). */
+  groceryDeck?: ReactNode;
 };
 
 export type MatchKind = 'dinners' | 'groceries';
@@ -80,10 +82,11 @@ const dateInWeek = (start: string, offset: number) => {
 
 function makeStyles() {
   return `
+  @layer components{.wmp h1,.wmp h2,.wmp p{margin:0}}
   .wmp{--ink:#1E2F4F;--muted:#3E6778;--plum:#F08C5B;--pink:#D87163;--lilac:#E5C48A;--peach:#FFF2D9;--mint:#E5C48A;--butter:#FFF2D9;--line:#E5C48A;color:var(--ink);font-family:var(--app-font-sans,'DM Sans',sans-serif);max-width:1050px;margin:0 auto;padding:clamp(16px,4vw,38px) 0 42px}
   .wmp *{box-sizing:border-box}.wmp button{font:inherit}.wmp .wmp-hero{position:relative;overflow:hidden;border:1px solid #E5C48A;border-radius:30px;background:linear-gradient(120deg,#FFF2D9 0%,#FFF8EE 64%,#FBE7DC 100%);padding:clamp(22px,4vw,38px);box-shadow:0 16px 40px #1E2F4F12}
   .wmp .wmp-hero:after{content:"";position:absolute;width:210px;height:210px;right:-70px;top:-105px;border:28px solid #ffffff5c;border-radius:50%;pointer-events:none}
-  .wmp h1,.wmp h2,.wmp p{margin:0}.wmp h1{font-family:var(--app-font-serif,'Fraunces',serif);font-size:clamp(31px,6vw,48px);font-weight:700;letter-spacing:-.04em;line-height:1.06;margin-top:12px}.wmp .wmp-intro{font-size:14px;line-height:1.65;color:var(--muted);max-width:530px;margin-top:10px}
+  .wmp h1{font-family:var(--app-font-serif,'Fraunces',serif);font-size:clamp(31px,6vw,48px);font-weight:700;letter-spacing:-.04em;line-height:1.06;margin-top:12px}.wmp .wmp-intro{font-size:14px;line-height:1.65;color:var(--muted);max-width:530px;margin-top:10px}
   .wmp .wmp-week{display:inline-flex;align-items:center;gap:8px;margin-top:22px;border:1px solid #E5C48A;background:#FFF8EE;padding:9px 13px;border-radius:999px;color:#1E2F4F;font-size:12px;font-weight:700}
   .wmp .wmp-members{position:absolute;right:28px;bottom:27px;display:flex;align-items:center;gap:9px;padding:10px 14px;border-radius:999px;background:#FFF8EE;border:1px solid #E5C48A;color:#1E2F4F;font-size:11px;font-weight:700}
   .wmp .wmp-layout{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(280px,.85fr);gap:18px;margin-top:22px;align-items:start}
@@ -132,7 +135,7 @@ function makeStyles() {
   `;
 }
 
-export function WeeklyMatchPage({ weekStart, meals, groceries, pantryNames, usualStore, pantry = [], onMatch }: WeeklyMatchPageProps) {
+export function WeeklyMatchPage({ weekStart, meals, groceries, pantryNames, usualStore, pantry = [], onMatch, groceryDeck }: WeeklyMatchPageProps) {
   const queryClient = useQueryClient();
   const queryKey = getGetWeeklyPlanningQueryKey({ weekStart });
   const planning = useGetWeeklyPlanning({ weekStart }, {
@@ -142,7 +145,8 @@ export function WeeklyMatchPage({ weekStart, meals, groceries, pantryNames, usua
   const castVote = useCastWeeklyPlanningVote();
   const placeMatch = usePlaceDinnerMatch();
   const suggestMeals = useSuggestMeals();
-  const [kind, setKind] = useState<MatchKind>('dinners');
+  const [kind, setKind] = useState<MatchKind>(() => typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('deck') === 'groceries' ? 'groceries' : 'dinners');
+  const groceryDeckShown = kind === 'groceries' && Boolean(groceryDeck);
   const [suggestions, setSuggestions] = useState<WeeklyPlanningCandidate[]>([]);
   const [swipe, setSwipe] = useState<{ x: number; active: boolean }>({ x: 0, active: false });
   const [placementDates, setPlacementDates] = useState<Record<string, string>>({});
@@ -304,9 +308,9 @@ export function WeeklyMatchPage({ weekStart, meals, groceries, pantryNames, usua
         <div className="wmp-panel-top">
           <div className="wmp-titleline">
             <span className={`wmp-icon ${kind === 'groceries' ? 'grocery' : ''}`} aria-hidden="true">{kind === 'dinners' ? <ChefHat size={20}/> : <ShoppingBag size={19}/>}</span>
-            <div><h2 id="wmp-match-heading">A little yes-or-no</h2><p className="wmp-subtitle">One card at a time. Your votes stay private until a match.</p></div>
+            <div><h2 id="wmp-match-heading">A little yes-or-no</h2><p className="wmp-subtitle">{groceryDeckShown ? 'Pick a store, then go through its whole list. A yes goes straight on it.' : 'One card at a time. Your votes stay private until a match.'}</p></div>
           </div>
-          {planning.isFetching && <span className="wmp-poll" data-testid="status-planning-refresh"><LoaderCircle size={13}/> syncing</span>}
+          {!groceryDeckShown && planning.isFetching && <span className="wmp-poll" data-testid="status-planning-refresh"><LoaderCircle size={13}/> syncing</span>}
         </div>
 
         <div className="wmp-toggle" role="group" aria-label="Choose what to match" data-testid="group-match-kind">
@@ -314,7 +318,7 @@ export function WeeklyMatchPage({ weekStart, meals, groceries, pantryNames, usua
           <button type="button" aria-pressed={kind === 'groceries'} onClick={() => { setKind('groceries'); setSwipe({ x: 0, active: false }); }} data-testid="button-match-groceries"><ShoppingBag size={14} aria-hidden="true"/> Groceries</button>
         </div>
 
-        {planning.isLoading ? <div className="wmp-skeleton" role="status" aria-label="Loading shared planning" data-testid="status-planning-loading"/> : planning.isError ? <div className="wmp-state" role="alert" data-testid="status-planning-error">
+        {groceryDeckShown ? groceryDeck : planning.isLoading ? <div className="wmp-skeleton" role="status" aria-label="Loading shared planning" data-testid="status-planning-loading"/> : planning.isError ? <div className="wmp-state" role="alert" data-testid="status-planning-error">
           <span className="wmp-state-icon"><CircleAlert size={20}/></span><strong>Couldn’t open the shared plan</strong><p>Give it another try. Your household’s picks are still waiting.</p>
           <button className="wmp-button" type="button" onClick={() => planning.refetch()} data-testid="button-retry-planning"><RefreshCw size={14}/> Try again</button>
         </div> : emptyWeek && !hasSession ? <div className="wmp-state" data-testid="state-empty-week">
@@ -419,13 +423,13 @@ export function WeeklyMatchPage({ weekStart, meals, groceries, pantryNames, usua
           {placeMatch.isError && <div className="wmp-alert" role="alert" data-testid="status-place-error"><CircleAlert size={15}/> That dinner didn’t land on the calendar. Try again.</div>}
         </section>
 
-        <section className="wmp-panel" data-testid="panel-grocery-budget">
+        {!groceryDeck && <section className="wmp-panel" data-testid="panel-grocery-budget">
           <div className="wmp-section-head"><div><div className="wmp-mini-label">Little shop check</div><h2 style={{ marginTop: 5 }}>Shared grocery picks</h2></div><span className="wmp-icon grocery" aria-hidden="true"><ShoppingBag size={18}/></span></div>
           <div className="wmp-budget-row"><strong className="wmp-budget-total" data-testid="text-matched-grocery-total">${matchedSpend.toFixed(2)} <small>matched</small></strong><span className="wmp-budget-caption" data-testid="text-grocery-store">{usualStore || 'Usual store'}</span></div>
           <div className="wmp-budget-bar" aria-label={`${matchedSpend.toFixed(2)} dollars of estimated matched groceries`}><div className="wmp-budget-fill" style={{ width: `${Math.min(100, (matchedSpend / 100) * 100)}%` }}/></div>
           <p className="wmp-subtitle" style={{ marginTop: 10 }} data-testid="text-grocery-budget-note">{matchedItems.filter((item) => item.candidate.source === 'grocery-list').length ? 'A tidy little shortlist, with estimates from your list.' : 'As grocery picks match, their estimated total will collect here.'}</p>
           {matchedSpend > 0 && matchedSpend < 100 && <div className="wmp-poll" style={{ marginTop: 9, color: '#3E6778' }} data-testid="status-under-budget"><Sparkles size={13}/> Nice and easy on the shop</div>}
-        </section>
+        </section>}
 
         {kind === 'dinners' && <section className="wmp-suggest" data-testid="panel-pantry-suggestions">
           <h3>Make something from what’s here</h3>

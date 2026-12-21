@@ -402,9 +402,48 @@ export interface JoinHouseholdInput {
   inviteCode: string;
 }
 
+export interface CreateHouseholdInviteInput {
+  /**
+   * Also email the invite link to this address.
+   * @maxLength 254
+   */
+  email?: string;
+}
+
+/**
+ * Only when an email was asked for. sent: on its way; unavailable: email sending isn't set up; failed: the email service refused it; limit: too many emailed invites today. The invite code works either way.
+ */
+export type HouseholdInviteEmailStatus =
+  (typeof HouseholdInviteEmailStatus)[keyof typeof HouseholdInviteEmailStatus];
+
+export const HouseholdInviteEmailStatus = {
+  sent: "sent",
+  unavailable: "unavailable",
+  failed: "failed",
+  limit: "limit",
+} as const;
+
 export interface HouseholdInvite {
   inviteCode: string;
   expiresAt: string;
+  /** Only when an email was asked for. sent: on its way; unavailable: email sending isn't set up; failed: the email service refused it; limit: too many emailed invites today. The invite code works either way. */
+  emailStatus?: HouseholdInviteEmailStatus;
+}
+
+export interface LeaveHouseholdInput {
+  /**
+   * Join this household's invite right after leaving.
+   * @minLength 16
+   * @maxLength 128
+   */
+  inviteCode?: string;
+}
+
+export interface LeaveHouseholdResult {
+  /** True when this was the last member, so the household was deleted. */
+  householdDeleted: boolean;
+  /** The household joined with the invite code, when one was given. */
+  household: HouseholdSummary | null;
 }
 
 export interface HouseholdStateData {

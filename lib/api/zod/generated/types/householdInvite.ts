@@ -5,8 +5,11 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { HouseholdInviteEmailStatus } from "./householdInviteEmailStatus.ts";
 
 export interface HouseholdInvite {
   inviteCode: string;
   expiresAt: Date;
+  /** Only when an email was asked for. sent: on its way; unavailable: email sending isn't set up; failed: the email service refused it; limit: too many emailed invites today. The invite code works either way. */
+  emailStatus?: HouseholdInviteEmailStatus;
 }

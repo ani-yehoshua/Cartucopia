@@ -55,6 +55,8 @@ export const householdInvitesTable = pgTable(
     consumedAt: timestamp("consumed_at", { withTimezone: true }),
     consumedBy: varchar("consumed_by").references(() => usersTable.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    /** Set when the invite link was also emailed; counts toward the daily limit. */
+    emailedAt: timestamp("emailed_at", { withTimezone: true }),
   },
   (table) => [
     index("household_invites_household_idx").on(table.householdId),
