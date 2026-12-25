@@ -4,7 +4,7 @@ import { ContactLine, SitePage } from '@/components/site-page';
 export const metadata: Metadata = { title: 'Privacy · Cartucopia' };
 
 export default function PrivacyPage() {
-  return <SitePage title="Your privacy." updated="December 16, 2026">
+  return <SitePage title="Your privacy." updated="December 25, 2026">
     <p>Cartucopia is a kitchen app for your household: pantry, meals, groceries, and spending. This page says plainly what it keeps, who helps run it, and how to take it all back. It covers the Cartucopia app for iPhone and this website.</p>
 
     <section><h2 className="serif mb-2 text-[24px] leading-tight">What Cartucopia keeps</h2><ul>
