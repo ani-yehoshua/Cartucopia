@@ -33,7 +33,7 @@ Changing what the app shows needs a new build. Server-only changes (API, databas
 ## What to enter in App Store Connect
 
 - **Privacy Policy URL:** `https://www.cartucopiaapp.com/privacy` · **Support URL:** `https://www.cartucopiaapp.com/support`
-- **Category:** Food & Drink · **Price:** Free · **Age rating:** friends can post meals and comment, so answer the questionnaire's user-generated-content questions with that in mind (there are no public profiles or open chat).
+- **Category:** Food & Drink · **Price:** Free · **Age rating:** 18+ (override). Questionnaire: Messaging and Chat = Yes (comments on friends' posts), Contests = Infrequent (friend challenges), everything else None/No. The calculated rating is 4+, but Google's Gemini API terms bar apps "directed towards or likely to be accessed by individuals under the age of 18", so it's overridden to 18+. Contests makes Apple skip Afghanistan and Morocco.
 - **App Privacy** ("nutrition label"). Data is not used for tracking. Collected and linked to the user, for App Functionality only:
   - Contact Info → Email Address
   - User Content → Photos or Videos; Other User Content (meals, lists, comments)
@@ -41,7 +41,7 @@ Changing what the app shows needs a new build. Server-only changes (API, databas
   - Identifiers → User ID
 - **App Review Information → Sign-in required:** user name = `APP_REVIEW_EMAIL`, password = `APP_REVIEW_CODE`, and in Notes:
 
-  > Cartucopia signs in with a code sent by email. For review, tap Sign in, enter the email above, tap "Email me a sign-in code", then type the 10-digit code given as the password and tap "Sign in to Cartucopia". Photo and link reading uses Google Gemini; the app asks permission the first time (Account → Photo and link reading turns it off). Account deletion: Household (top of any screen) → Account → Delete account. The app sells nothing.
+  > Cartucopia signs in with a code sent by email. For review, tap Sign in, enter the email above, tap "Email me a sign-in code", then type the 10-digit code given as the password and tap "Sign in to Cartucopia". Photo and link reading uses Google Gemini; the app asks permission the first time (Account → Photo and link reading turns it off). Account deletion: Household (top of any screen) → Account → Delete account. Friends (bottom tab): tap a friend's name to report, remove or block them; the ⋯ on a post or shared recipe and the flag on a comment report it or block its author; people delete their own comments and any comment on their own posts. Reports go to our support inbox and are reviewed within 24 hours. Choosing a friend username means agreeing to the Friends rules (www.cartucopiaapp.com/support#friends-rules). The app sells nothing.
 
 - **Screenshots:** 6.9" iPhone (1320 × 2868) is the one size required. Take them in the Simulator or on a phone from TestFlight.
 
@@ -53,6 +53,7 @@ Changing what the app shows needs a new build. Server-only changes (API, databas
 | 4.2 minimum functionality | Bundled screens (works offline to open), native haptics, native share sheet with the recap image, camera and photo permissions, splash screen. |
 | 5.1.1(v) account deletion | Household → Account → Delete account (`DELETE /api/account`). |
 | 5.1.2(i) third-party AI | `native/ai-consent.tsx` asks before the first request to Gemini; Account has the off switch. |
+| 1.2 user-generated content | Friends rules agreed when choosing a username (`/support#friends-rules`); report a post, comment, recipe or account (`POST /api/friends/reports` → `content_reports` + email to `REPORTS_EMAIL` or `NEXT_PUBLIC_SUPPORT_EMAIL`); block (`friend_blocks`); remove friend; delete comments. Contact info on `/support`. |
 | 2.1 demo account | `APP_REVIEW_EMAIL` + `APP_REVIEW_CODE` (`/api/auth/review-sign-in`). |
 | Privacy permission strings | `ios/App/App/Info.plist` (camera, photo library, save to Photos). |
 

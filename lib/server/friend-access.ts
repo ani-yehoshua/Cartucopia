@@ -3,6 +3,7 @@ import type { ApiRequest, ApiResponse } from "@/lib/server/http";
 import { and, eq, or } from "drizzle-orm";
 import {
   db,
+  friendBlocksTable,
   friendConnectionsTable,
 } from "@/lib/server/db";
 import { canAccessFriendContent } from "@/lib/server/friend-policy";
@@ -13,6 +14,27 @@ export function requireUserId(req: ApiRequest, res: ApiResponse): string | null 
     return null;
   }
   return req.user.id;
+}
+
+/** Everyone this user blocked or was blocked by: neither side sees the other. */
+export async function blockedUserIds(userId: string): Promise<Set<string>> {
+  const rows = await db
+    .select()
+    .from(friendBlocksTable)
+    .where(or(eq(friendBlocksTable.blockerUserId, userId), eq(friendBlocksTable.blockedUserId, userId)));
+  return new Set(rows.map((row) => row.blockerUserId === userId ? row.blockedUserId : row.blockerUserId));
+}
+
+export async function isBlockedBetween(userA: string, userB: string): Promise<boolean> {
+  const [row] = await db
+    .select({ blockerUserId: friendBlocksTable.blockerUserId })
+    .from(friendBlocksTable)
+    .where(or(
+      and(eq(friendBlocksTable.blockerUserId, userA), eq(friendBlocksTable.blockedUserId, userB)),
+      and(eq(friendBlocksTable.blockerUserId, userB), eq(friendBlocksTable.blockedUserId, userA)),
+    ))
+    .limit(1);
+  return !!row;
 }
 
 export async function acceptedFriendIds(userId: string): Promise<string[]> {

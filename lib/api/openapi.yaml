@@ -762,6 +762,88 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/FriendsResponse"
+  /friends/{userId}:
+    delete:
+      tags: [friends]
+      operationId: removeFriend
+      summary: Remove a friend, cancel a request you sent, or decline one you received
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 120
+      responses:
+        "204":
+          description: The connection is gone
+        "404":
+          description: No connection with that account
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /friends/blocks:
+    post:
+      tags: [friends]
+      operationId: blockFriend
+      summary: Block an account; removes any friendship or request with it
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FriendBlockInput"
+      responses:
+        "204":
+          description: Blocked
+        "404":
+          description: Account not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /friends/blocks/{userId}:
+    delete:
+      tags: [friends]
+      operationId: unblockFriend
+      summary: Unblock an account (it does not restore the friendship)
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 120
+      responses:
+        "204":
+          description: Unblocked
+  /friends/reports:
+    post:
+      tags: [friends]
+      operationId: reportFriendContent
+      summary: Report a friend's post, comment, shared recipe or account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ContentReportInput"
+      responses:
+        "201":
+          description: Report received
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContentReportReceipt"
+        "404":
+          description: The content isn't visible to this user
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
   /friends/requests:
     post:
       tags: [friends]
@@ -1042,6 +1124,33 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/MealPostComment"
+  /friends/posts/{postId}/comments/{commentId}:
+    delete:
+      tags: [friends]
+      operationId: deleteMealPostComment
+      summary: Delete a comment you wrote, or any comment on your own post
+      parameters:
+        - name: postId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: commentId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Comment deleted
+        "404":
+          description: Comment not found or not yours to delete
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
   /friends/posts/{postId}/reactions:
     post:
       tags: [friends]
@@ -1795,7 +1904,40 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/FriendConnection"
-      required: [connections]
+        blocked:
+          type: array
+          items:
+            $ref: "#/components/schemas/FriendAccount"
+      required: [connections, blocked]
+    FriendBlockInput:
+      type: object
+      properties:
+        userId:
+          type: string
+          minLength: 1
+          maxLength: 120
+      required: [userId]
+    ContentReportInput:
+      type: object
+      properties:
+        kind:
+          type: string
+          enum: [post, comment, recipe, account]
+        targetId:
+          type: string
+          minLength: 1
+          maxLength: 120
+        reason:
+          type: string
+          maxLength: 500
+      required: [kind, targetId]
+    ContentReportReceipt:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+      required: [id]
     FriendRequestInput:
       type: object
       properties:

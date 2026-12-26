@@ -7,6 +7,7 @@ import {
   AcceptFriendInviteResponse,
   AcceptFriendRequestParams,
   AcceptFriendRequestResponse,
+  BlockFriendBody,
   CreateFriendChallengeBody,
   CreateFriendChallengeResponse,
   CreateFriendInviteResponse,
@@ -18,22 +19,25 @@ import {
   LogFriendChallengeProgressBody,
   LogFriendChallengeProgressParams,
   LogFriendChallengeProgressResponse,
+  RemoveFriendParams,
   SearchFriendByUsernameQueryParams,
   SearchFriendByUsernameResponse,
   SendFriendRequestBody,
   SendFriendRequestResponse,
+  UnblockFriendParams,
   UpdateFriendProfileBody,
   UpdateFriendProfileResponse,
 } from "@/lib/api/zod";
 import {
   db,
   friendChallengeParticipantsTable,
+  friendBlocksTable,
   friendChallengesTable,
   friendConnectionsTable,
   friendInvitesTable,
   usersTable,
 } from "@/lib/server/db";
-import { acceptedFriendIds, canAccessUserContent, requireUserId } from "@/lib/server/friend-access";
+import { acceptedFriendIds, canAccessUserContent, isBlockedBetween, requireUserId } from "@/lib/server/friend-access";
 import { displayNameFor, normalizeUsername } from "@/lib/server/friend-policy";
 
 const FRIEND_INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -187,8 +191,9 @@ export const searchFriendByUsername = route(async (req, res): Promise<void> => {
     .from(usersTable)
     .where(sql`lower(${usersTable.username}) = ${targetUsername}`)
     .limit(1);
+  const visible = target && target.id !== userId && !(await isBlockedBetween(userId, target.id));
   res.json(SearchFriendByUsernameResponse.parse({
-    account: target && target.id !== userId ? userAccount(target) : null,
+    account: visible ? userAccount(target) : null,
   }));
 });
 
@@ -205,21 +210,31 @@ export const getFriends = route(async (req, res): Promise<void> => {
       ),
     )
     .orderBy(friendConnectionsTable.createdAt);
-  if (connections.length === 0) {
-    res.json(GetFriendsResponse.parse({ connections: [] }));
-    return;
-  }
+  const myBlocks = await db
+    .select({ blockedUserId: friendBlocksTable.blockedUserId })
+    .from(friendBlocksTable)
+    .where(eq(friendBlocksTable.blockerUserId, userId))
+    .orderBy(friendBlocksTable.createdAt);
   const otherIds = connections.map((row) =>
     row.requesterUserId === userId ? row.recipientUserId : row.requesterUserId,
   );
-  const accounts = await db.select().from(usersTable).where(inArray(usersTable.id, otherIds));
+  const lookupIds = [...new Set([...otherIds, ...myBlocks.map((row) => row.blockedUserId)])];
+  if (lookupIds.length === 0) {
+    res.json(GetFriendsResponse.parse({ connections: [], blocked: [] }));
+    return;
+  }
+  const accounts = await db.select().from(usersTable).where(inArray(usersTable.id, lookupIds));
   const accountById = new Map(accounts.map((account) => [account.id, account]));
   const result = connections.flatMap((row) => {
     const otherId = row.requesterUserId === userId ? row.recipientUserId : row.requesterUserId;
     const other = accountById.get(otherId);
     return other ? [serializeConnection(row, other, userId)] : [];
   });
-  res.json(GetFriendsResponse.parse({ connections: result }));
+  const blocked = myBlocks.flatMap((row) => {
+    const account = accountById.get(row.blockedUserId);
+    return account ? [userAccount(account)] : [];
+  });
+  res.json(GetFriendsResponse.parse({ connections: result, blocked }));
 });
 
 export const sendFriendRequest = route(async (req, res): Promise<void> => {
@@ -236,7 +251,8 @@ export const sendFriendRequest = route(async (req, res): Promise<void> => {
     .from(usersTable)
     .where(sql`lower(${usersTable.username}) = ${username}`)
     .limit(1);
-  if (!target || target.id === userId) {
+  // A block looks the same as no such account, so neither side learns about it.
+  if (!target || target.id === userId || await isBlockedBetween(userId, target.id)) {
     res.status(404).json({ error: "We couldn't find that friend username." });
     return;
   }
@@ -313,6 +329,73 @@ export const acceptFriendRequest = route(async (req, res): Promise<void> => {
   res.json(AcceptFriendRequestResponse.parse(serializeConnection(accepted, other, userId)));
 });
 
+function pairCondition(userA: string, userB: string) {
+  return or(
+    and(eq(friendConnectionsTable.requesterUserId, userA), eq(friendConnectionsTable.recipientUserId, userB)),
+    and(eq(friendConnectionsTable.requesterUserId, userB), eq(friendConnectionsTable.recipientUserId, userA)),
+  );
+}
+
+/** Removes a friendship, cancels a request you sent, or declines one you received. */
+export const removeFriend = route(async (req, res): Promise<void> => {
+  const userId = requireUserId(req, res);
+  if (!userId) return;
+  const params = RemoveFriendParams.safeParse(req.params);
+  if (!params.success || params.data.userId === userId) {
+    res.status(404).json({ error: "That friend isn't in your circle." });
+    return;
+  }
+  const removed = await db
+    .delete(friendConnectionsTable)
+    .where(pairCondition(userId, params.data.userId))
+    .returning({ id: friendConnectionsTable.id });
+  if (removed.length === 0) {
+    res.status(404).json({ error: "That friend isn't in your circle." });
+    return;
+  }
+  res.sendStatus(204);
+});
+
+/** Blocking also ends any friendship or request, and hides each person's comments from the other. */
+export const blockFriend = route(async (req, res): Promise<void> => {
+  const userId = requireUserId(req, res);
+  if (!userId) return;
+  const parsed = BlockFriendBody.safeParse(req.body);
+  if (!parsed.success || parsed.data.userId === userId) {
+    res.status(404).json({ error: "We couldn't find that account." });
+    return;
+  }
+  const targetId = parsed.data.userId;
+  const [target] = await db.select({ id: usersTable.id }).from(usersTable).where(eq(usersTable.id, targetId)).limit(1);
+  if (!target) {
+    res.status(404).json({ error: "We couldn't find that account." });
+    return;
+  }
+  await db.transaction(async (tx) => {
+    await tx.delete(friendConnectionsTable).where(pairCondition(userId, targetId));
+    await tx
+      .insert(friendBlocksTable)
+      .values({ blockerUserId: userId, blockedUserId: targetId })
+      .onConflictDoNothing();
+  });
+  res.sendStatus(204);
+});
+
+export const unblockFriend = route(async (req, res): Promise<void> => {
+  const userId = requireUserId(req, res);
+  if (!userId) return;
+  const params = UnblockFriendParams.safeParse(req.params);
+  if (params.success) {
+    await db
+      .delete(friendBlocksTable)
+      .where(and(
+        eq(friendBlocksTable.blockerUserId, userId),
+        eq(friendBlocksTable.blockedUserId, params.data.userId),
+      ));
+  }
+  res.sendStatus(204);
+});
+
 export const createFriendInvite = route(async (req, res): Promise<void> => {
   const userId = requireUserId(req, res);
   if (!userId) return;
@@ -346,6 +429,15 @@ export const acceptFriendInvite = route(async (req, res): Promise<void> => {
     if (invite.createdByUserId === userId) {
       return { status: 400 as const, message: "You can't accept your own invite." };
     }
+    const [block] = await tx
+      .select({ blockerUserId: friendBlocksTable.blockerUserId })
+      .from(friendBlocksTable)
+      .where(or(
+        and(eq(friendBlocksTable.blockerUserId, userId), eq(friendBlocksTable.blockedUserId, invite.createdByUserId)),
+        and(eq(friendBlocksTable.blockerUserId, invite.createdByUserId), eq(friendBlocksTable.blockedUserId, userId)),
+      ))
+      .limit(1);
+    if (block) return { status: 404 as const, message: "That friend invite wasn't found." };
     const [existing] = await tx
       .select()
       .from(friendConnectionsTable)

@@ -1117,6 +1117,80 @@ export const GetFriendsResponse = zod.object({
         }),
       ),
   ),
+  blocked: zod.array(
+    zod.object({
+      userId: zod.string(),
+      username: zod.string().nullable(),
+      displayName: zod.string(),
+      profileImageUrl: zod.string().nullable(),
+    }),
+  ),
+});
+
+/**
+ * @summary Remove a friend, cancel a request you sent, or decline one you received
+ */
+export const removeFriendPathUserIdMin = 1;
+export const removeFriendPathUserIdMax = 120;
+
+export const RemoveFriendParams = zod.object({
+  userId: zod.coerce
+    .string()
+    .min(removeFriendPathUserIdMin)
+    .max(removeFriendPathUserIdMax),
+});
+
+export const RemoveFriendResponse = zod.void();
+
+/**
+ * @summary Block an account; removes any friendship or request with it
+ */
+export const blockFriendBodyUserIdMin = 1;
+export const blockFriendBodyUserIdMax = 120;
+
+export const BlockFriendBody = zod.object({
+  userId: zod
+    .string()
+    .min(blockFriendBodyUserIdMin)
+    .max(blockFriendBodyUserIdMax),
+});
+
+export const BlockFriendResponse = zod.void();
+
+/**
+ * @summary Unblock an account (it does not restore the friendship)
+ */
+export const unblockFriendPathUserIdMin = 1;
+export const unblockFriendPathUserIdMax = 120;
+
+export const UnblockFriendParams = zod.object({
+  userId: zod.coerce
+    .string()
+    .min(unblockFriendPathUserIdMin)
+    .max(unblockFriendPathUserIdMax),
+});
+
+export const UnblockFriendResponse = zod.void();
+
+/**
+ * @summary Report a friend's post, comment, shared recipe or account
+ */
+export const reportFriendContentBodyTargetIdMin = 1;
+export const reportFriendContentBodyTargetIdMax = 120;
+
+export const reportFriendContentBodyReasonMax = 500;
+
+export const ReportFriendContentBody = zod.object({
+  kind: zod.enum(["post", "comment", "recipe", "account"]),
+  targetId: zod
+    .string()
+    .min(reportFriendContentBodyTargetIdMin)
+    .max(reportFriendContentBodyTargetIdMax),
+  reason: zod.string().max(reportFriendContentBodyReasonMax).optional(),
+});
+
+export const ReportFriendContentResponse = zod.object({
+  id: zod.uuid(),
 });
 
 /**
@@ -1453,6 +1527,16 @@ export const AddMealPostCommentResponse = zod.object({
   text: zod.string(),
   createdAt: zod.coerce.date(),
 });
+
+/**
+ * @summary Delete a comment you wrote, or any comment on your own post
+ */
+export const DeleteMealPostCommentParams = zod.object({
+  postId: zod.uuid(),
+  commentId: zod.uuid(),
+});
+
+export const DeleteMealPostCommentResponse = zod.void();
 
 /**
  * @summary Add or remove an emoji reaction

@@ -24,9 +24,12 @@ import type {
 import type {
   ApiError,
   AuthUserEnvelope,
+  ContentReportInput,
+  ContentReportReceipt,
   CreateHouseholdInput,
   CreateHouseholdInviteInput,
   DetectedGroceryItem,
+  FriendBlockInput,
   FriendChallenge,
   FriendChallengeInput,
   FriendChallengeProgressInput,
@@ -3267,6 +3270,374 @@ export function useGetFriends<
   return withQueryKey(query, queryOptions.queryKey);
 }
 
+export const getRemoveFriendUrl = (userId: string) => {
+  return `/api/friends/${userId}`;
+};
+
+/**
+ * @summary Remove a friend, cancel a request you sent, or decline one you received
+ */
+export const removeFriend = async (
+  userId: string,
+  options?: Parameters<typeof customFetch>[1],
+): Promise<void> => {
+  return customFetch<void>(getRemoveFriendUrl(userId), {
+    ...options,
+    method: "DELETE",
+  });
+};
+
+export const getRemoveFriendMutationKey = () => ["removeFriend"] as const;
+
+export const getRemoveFriendMutationOptions = <
+  TError = ErrorType<ApiError>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof removeFriend>>,
+    TError,
+    RemoveFriendMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof removeFriend>>,
+  TError,
+  RemoveFriendMutationVariables,
+  TContext
+> => {
+  const mutationKey = getRemoveFriendMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof removeFriend>>,
+    RemoveFriendMutationVariables
+  > = (props) => {
+    const { userId } = props ?? {};
+
+    return removeFriend(userId, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type RemoveFriendMutationResult = NonNullable<
+  Awaited<ReturnType<typeof removeFriend>>
+>;
+
+export type RemoveFriendMutationError = ErrorType<ApiError>;
+export type RemoveFriendMutationVariables = { userId: string };
+
+/** @summary Remove a friend, cancel a request you sent, or decline one you received */
+export const useRemoveFriend = <
+  TError = ErrorType<ApiError>,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof removeFriend>>,
+      TError,
+      RemoveFriendMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof removeFriend>>,
+  TError,
+  RemoveFriendMutationVariables,
+  TContext
+> => {
+  return useMutation(getRemoveFriendMutationOptions(options), queryClient);
+};
+
+export const getBlockFriendUrl = () => {
+  return `/api/friends/blocks`;
+};
+
+/**
+ * @summary Block an account; removes any friendship or request with it
+ */
+export const blockFriend = async (
+  friendBlockInput: FriendBlockInput,
+  options?: Parameters<typeof customFetch>[1],
+): Promise<void> => {
+  return customFetch<void>(getBlockFriendUrl(), {
+    ...options,
+    method: "POST",
+    headers: getHeaders(
+      { "Content-Type": "application/json" },
+      options?.headers,
+    ),
+    body: JSON.stringify(friendBlockInput),
+  });
+};
+
+export const getBlockFriendMutationKey = () => ["blockFriend"] as const;
+
+export const getBlockFriendMutationOptions = <
+  TError = ErrorType<ApiError>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof blockFriend>>,
+    TError,
+    BlockFriendMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof blockFriend>>,
+  TError,
+  BlockFriendMutationVariables,
+  TContext
+> => {
+  const mutationKey = getBlockFriendMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof blockFriend>>,
+    BlockFriendMutationVariables
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return blockFriend(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type BlockFriendMutationResult = NonNullable<
+  Awaited<ReturnType<typeof blockFriend>>
+>;
+export type BlockFriendMutationBody = BodyType<FriendBlockInput>;
+export type BlockFriendMutationError = ErrorType<ApiError>;
+export type BlockFriendMutationVariables = { data: BodyType<FriendBlockInput> };
+
+/** @summary Block an account; removes any friendship or request with it */
+export const useBlockFriend = <
+  TError = ErrorType<ApiError>,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof blockFriend>>,
+      TError,
+      BlockFriendMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof blockFriend>>,
+  TError,
+  BlockFriendMutationVariables,
+  TContext
+> => {
+  return useMutation(getBlockFriendMutationOptions(options), queryClient);
+};
+
+export const getUnblockFriendUrl = (userId: string) => {
+  return `/api/friends/blocks/${userId}`;
+};
+
+/**
+ * @summary Unblock an account (it does not restore the friendship)
+ */
+export const unblockFriend = async (
+  userId: string,
+  options?: Parameters<typeof customFetch>[1],
+): Promise<void> => {
+  return customFetch<void>(getUnblockFriendUrl(userId), {
+    ...options,
+    method: "DELETE",
+  });
+};
+
+export const getUnblockFriendMutationKey = () => ["unblockFriend"] as const;
+
+export const getUnblockFriendMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof unblockFriend>>,
+    TError,
+    UnblockFriendMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof unblockFriend>>,
+  TError,
+  UnblockFriendMutationVariables,
+  TContext
+> => {
+  const mutationKey = getUnblockFriendMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof unblockFriend>>,
+    UnblockFriendMutationVariables
+  > = (props) => {
+    const { userId } = props ?? {};
+
+    return unblockFriend(userId, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type UnblockFriendMutationResult = NonNullable<
+  Awaited<ReturnType<typeof unblockFriend>>
+>;
+
+export type UnblockFriendMutationError = ErrorType<unknown>;
+export type UnblockFriendMutationVariables = { userId: string };
+
+/** @summary Unblock an account (it does not restore the friendship) */
+export const useUnblockFriend = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof unblockFriend>>,
+      TError,
+      UnblockFriendMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof unblockFriend>>,
+  TError,
+  UnblockFriendMutationVariables,
+  TContext
+> => {
+  return useMutation(getUnblockFriendMutationOptions(options), queryClient);
+};
+
+export const getReportFriendContentUrl = () => {
+  return `/api/friends/reports`;
+};
+
+/**
+ * @summary Report a friend's post, comment, shared recipe or account
+ */
+export const reportFriendContent = async (
+  contentReportInput: ContentReportInput,
+  options?: Parameters<typeof customFetch>[1],
+): Promise<ContentReportReceipt> => {
+  return customFetch<ContentReportReceipt>(getReportFriendContentUrl(), {
+    ...options,
+    method: "POST",
+    headers: getHeaders(
+      { "Content-Type": "application/json" },
+      options?.headers,
+    ),
+    body: JSON.stringify(contentReportInput),
+  });
+};
+
+export const getReportFriendContentMutationKey = () =>
+  ["reportFriendContent"] as const;
+
+export const getReportFriendContentMutationOptions = <
+  TError = ErrorType<ApiError>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof reportFriendContent>>,
+    TError,
+    ReportFriendContentMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof reportFriendContent>>,
+  TError,
+  ReportFriendContentMutationVariables,
+  TContext
+> => {
+  const mutationKey = getReportFriendContentMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof reportFriendContent>>,
+    ReportFriendContentMutationVariables
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return reportFriendContent(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type ReportFriendContentMutationResult = NonNullable<
+  Awaited<ReturnType<typeof reportFriendContent>>
+>;
+export type ReportFriendContentMutationBody = BodyType<ContentReportInput>;
+export type ReportFriendContentMutationError = ErrorType<ApiError>;
+export type ReportFriendContentMutationVariables = {
+  data: BodyType<ContentReportInput>;
+};
+
+/** @summary Report a friend's post, comment, shared recipe or account */
+export const useReportFriendContent = <
+  TError = ErrorType<ApiError>,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof reportFriendContent>>,
+      TError,
+      ReportFriendContentMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof reportFriendContent>>,
+  TError,
+  ReportFriendContentMutationVariables,
+  TContext
+> => {
+  return useMutation(
+    getReportFriendContentMutationOptions(options),
+    queryClient,
+  );
+};
+
 export const getSendFriendRequestUrl = () => {
   return `/api/friends/requests`;
 };
@@ -4788,6 +5159,105 @@ export const useAddMealPostComment = <
 > => {
   return useMutation(
     getAddMealPostCommentMutationOptions(options),
+    queryClient,
+  );
+};
+
+export const getDeleteMealPostCommentUrl = (
+  postId: string,
+  commentId: string,
+) => {
+  return `/api/friends/posts/${postId}/comments/${commentId}`;
+};
+
+/**
+ * @summary Delete a comment you wrote, or any comment on your own post
+ */
+export const deleteMealPostComment = async (
+  postId: string,
+  commentId: string,
+  options?: Parameters<typeof customFetch>[1],
+): Promise<void> => {
+  return customFetch<void>(getDeleteMealPostCommentUrl(postId, commentId), {
+    ...options,
+    method: "DELETE",
+  });
+};
+
+export const getDeleteMealPostCommentMutationKey = () =>
+  ["deleteMealPostComment"] as const;
+
+export const getDeleteMealPostCommentMutationOptions = <
+  TError = ErrorType<ApiError>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteMealPostComment>>,
+    TError,
+    DeleteMealPostCommentMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof deleteMealPostComment>>,
+  TError,
+  DeleteMealPostCommentMutationVariables,
+  TContext
+> => {
+  const mutationKey = getDeleteMealPostCommentMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof deleteMealPostComment>>,
+    DeleteMealPostCommentMutationVariables
+  > = (props) => {
+    const { postId, commentId } = props ?? {};
+
+    return deleteMealPostComment(postId, commentId, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type DeleteMealPostCommentMutationResult = NonNullable<
+  Awaited<ReturnType<typeof deleteMealPostComment>>
+>;
+
+export type DeleteMealPostCommentMutationError = ErrorType<ApiError>;
+export type DeleteMealPostCommentMutationVariables = {
+  postId: string;
+  commentId: string;
+};
+
+/** @summary Delete a comment you wrote, or any comment on your own post */
+export const useDeleteMealPostComment = <
+  TError = ErrorType<ApiError>,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof deleteMealPostComment>>,
+      TError,
+      DeleteMealPostCommentMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof deleteMealPostComment>>,
+  TError,
+  DeleteMealPostCommentMutationVariables,
+  TContext
+> => {
+  return useMutation(
+    getDeleteMealPostCommentMutationOptions(options),
     queryClient,
   );
 };

@@ -216,3 +216,45 @@ export const friendChallengeParticipantsTable = pgTable(
     index("friend_challenge_participants_user_idx").on(table.userId),
   ],
 );
+
+/** A block hides each person from the other: no search result, request, invite, feed or comment. */
+export const friendBlocksTable = pgTable(
+  "friend_blocks",
+  {
+    blockerUserId: varchar("blocker_user_id")
+      .notNull()
+      .references(() => usersTable.id, { onDelete: "cascade" }),
+    blockedUserId: varchar("blocked_user_id")
+      .notNull()
+      .references(() => usersTable.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.blockerUserId, table.blockedUserId] }),
+    index("friend_blocks_blocked_idx").on(table.blockedUserId),
+  ],
+);
+
+export type ContentReportKind = "post" | "comment" | "recipe" | "account";
+
+/** Reports of friends' posts, comments, shared recipes or accounts, for the support inbox. */
+export const contentReportsTable = pgTable(
+  "content_reports",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    reporterUserId: varchar("reporter_user_id").references(() => usersTable.id, { onDelete: "set null" }),
+    reportedUserId: varchar("reported_user_id").references(() => usersTable.id, { onDelete: "set null" }),
+    kind: varchar("kind", { length: 16 }).$type<ContentReportKind>().notNull(),
+    targetId: varchar("target_id", { length: 120 }).notNull(),
+    reason: varchar("reason", { length: 500 }).notNull().default(""),
+    /** What the reported content said when it was reported, in case it's edited or deleted. */
+    snapshot: varchar("snapshot", { length: 2000 }).notNull().default(""),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+  },
+  (table) => [index("content_reports_created_idx").on(table.createdAt)],
+);

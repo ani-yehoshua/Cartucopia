@@ -5,8 +5,10 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { FriendAccount } from "./friendAccount.ts";
 import type { FriendConnection } from "./friendConnection.ts";
 
 export interface FriendsResponse {
   connections: FriendConnection[];
+  blocked: FriendAccount[];
 }

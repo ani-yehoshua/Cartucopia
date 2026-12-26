@@ -71,3 +71,32 @@ export function householdInviteEmail({ inviter, householdName, url, expiresAt }:
 </html>`;
   return { subject, html, text };
 }
+
+/** A plain email to the support inbox about a friend report. Kept simple: it's read by the team, not by users. */
+export function contentReportEmail({ reportId, kind, reporter, reported, reportedUserId, reason, snapshot }: {
+  reportId: string;
+  kind: string;
+  reporter: string;
+  reported: string;
+  reportedUserId: string;
+  reason: string;
+  snapshot: string;
+}) {
+  const subject = `Report: ${plain(kind)} by ${plain(reported)}`.slice(0, 160);
+  const lines = [
+    `${plain(reporter)} reported a ${plain(kind)} from ${plain(reported)}.`,
+    "",
+    `Reason: ${reason.trim() || "(none given)"}`,
+    "",
+    "What it said when reported:",
+    snapshot,
+    "",
+    `Report id: ${reportId}`,
+    `Reported account id: ${reportedUserId}`,
+    "",
+    "The report is saved in the content_reports table. Set resolved_at once it's handled.",
+  ];
+  const text = lines.join("\n");
+  const html = `<pre style="font:14px/1.5 ui-monospace,monospace;white-space:pre-wrap">${escapeHtml(text)}</pre>`;
+  return { subject, html, text };
+}

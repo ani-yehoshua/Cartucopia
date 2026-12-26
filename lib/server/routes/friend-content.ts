@@ -1,16 +1,19 @@
 import "server-only";
 import { route } from "@/lib/server/http";
-import { and, desc, eq, inArray, or } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, or, sql } from "drizzle-orm";
 import {
   AddMealPostCommentBody,
   AddMealPostCommentParams,
   AddMealPostCommentResponse,
   CreateMealPostBody,
   CreateMealPostResponse,
+  DeleteMealPostCommentParams,
   DeleteMealPostParams,
   GetFriendMealPhotoParams,
   GetFriendsFeedResponse,
   RequestMealPhotoUploadBody,
+  ReportFriendContentBody,
+  ReportFriendContentResponse,
   RequestMealPhotoUploadResponse,
   SaveSharedRecipeParams,
   SaveSharedRecipeResponse,
@@ -24,6 +27,7 @@ import {
   UpdateMealPostResponse,
 } from "@/lib/api/zod";
 import {
+  contentReportsTable,
   db,
   householdMembersTable,
   householdStateTable,
@@ -36,7 +40,8 @@ import {
   type SharedRecipeSnapshot,
 } from "@/lib/server/db";
 import { createMealPhotoUpload, deleteMealPhoto, getMealPhotoInfo, signedMealPhotoUrl } from "@/lib/server/storage";
-import { canAccessUserContent, acceptedFriendIds, requireUserId } from "@/lib/server/friend-access";
+import { canAccessUserContent, acceptedFriendIds, blockedUserIds, requireUserId } from "@/lib/server/friend-access";
+import { contentReportEmail, sendEmail } from "@/lib/server/email";
 import { displayNameFor } from "@/lib/server/friend-policy";
 
 const allowedImageTypes = new Set(["image/jpeg", "image/png", "image/webp"]);
@@ -94,7 +99,7 @@ async function serializePosts(
   const authorIds = [...new Set(posts.map((post) => post.authorUserId))];
   const uploadIds = [...new Set(posts.map((post) => post.mediaUploadId))];
   const postIds = posts.map((post) => post.id);
-  const [authors, uploads, comments, reactions] = await Promise.all([
+  const [authors, uploads, comments, reactions, blocked] = await Promise.all([
     db.select().from(usersTable).where(inArray(usersTable.id, authorIds)),
     db.select().from(mealPhotoUploadsTable).where(inArray(mealPhotoUploadsTable.id, uploadIds)),
     db
@@ -114,6 +119,7 @@ async function serializePosts(
       .where(inArray(mealPostCommentsTable.postId, postIds))
       .orderBy(mealPostCommentsTable.createdAt),
     db.select().from(mealPostReactionsTable).where(inArray(mealPostReactionsTable.postId, postIds)),
+    blockedUserIds(currentUserId),
   ]);
   const authorById = new Map(authors.map((author) => [author.id, author]));
   const uploadById = new Map(uploads.map((upload) => [upload.id, upload]));
@@ -122,7 +128,7 @@ async function serializePosts(
     const upload = uploadById.get(post.mediaUploadId);
     if (!author || !upload) return [];
     const postComments = comments
-      .filter((comment) => comment.postId === post.id)
+      .filter((comment) => comment.postId === post.id && !blocked.has(comment.authorUserId))
       .map((comment) => ({
         id: comment.id,
         authorUserId: comment.authorUserId,
@@ -485,6 +491,128 @@ export const addMealPostComment = route(async (req, res): Promise<void> => {
     text: comment.text,
     createdAt: comment.createdAt,
   }));
+});
+
+/** The comment's author can delete it, and so can the author of the post it's on. */
+export const deleteMealPostComment = route(async (req, res): Promise<void> => {
+  const userId = requireUserId(req, res);
+  if (!userId) return;
+  const params = DeleteMealPostCommentParams.safeParse(req.params);
+  if (!params.success) {
+    res.status(404).json({ error: "That comment isn't available." });
+    return;
+  }
+  const [found] = await db
+    .select({ commentAuthor: mealPostCommentsTable.authorUserId, postAuthor: mealPostsTable.authorUserId })
+    .from(mealPostCommentsTable)
+    .innerJoin(mealPostsTable, eq(mealPostsTable.id, mealPostCommentsTable.postId))
+    .where(and(
+      eq(mealPostCommentsTable.id, params.data.commentId),
+      eq(mealPostCommentsTable.postId, params.data.postId),
+    ))
+    .limit(1);
+  if (!found || (found.commentAuthor !== userId && found.postAuthor !== userId)) {
+    res.status(404).json({ error: "That comment isn't available." });
+    return;
+  }
+  await db.delete(mealPostCommentsTable).where(eq(mealPostCommentsTable.id, params.data.commentId));
+  res.sendStatus(204);
+});
+
+const REPORTS_PER_DAY = 20;
+
+/** What's being reported, checked against what this person can actually see. */
+async function reportTarget(
+  userId: string,
+  kind: "post" | "comment" | "recipe" | "account",
+  targetId: string,
+): Promise<{ reportedUserId: string; snapshot: string } | null> {
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if (kind === "account") {
+    if (targetId === userId) return null;
+    const [account] = await db.select().from(usersTable).where(eq(usersTable.id, targetId)).limit(1);
+    return account ? { reportedUserId: account.id, snapshot: `Account @${account.username ?? "(no username)"} · ${displayNameFor(account)}` } : null;
+  }
+  if (!uuid.test(targetId)) return null;
+  if (kind === "post") {
+    const post = await postVisibleToUser(targetId, userId);
+    if (!post || post.authorUserId === userId) return null;
+    return { reportedUserId: post.authorUserId, snapshot: `Meal post${post.recipeName ? ` (${post.recipeName})` : ""}: ${post.caption || "(photo, no caption)"}` };
+  }
+  if (kind === "comment") {
+    const [comment] = await db.select().from(mealPostCommentsTable).where(eq(mealPostCommentsTable.id, targetId)).limit(1);
+    if (!comment || comment.authorUserId === userId || !(await postVisibleToUser(comment.postId, userId))) return null;
+    return { reportedUserId: comment.authorUserId, snapshot: `Comment on post ${comment.postId}: ${comment.text}` };
+  }
+  const [share] = await db
+    .select()
+    .from(recipeSharesTable)
+    .where(and(eq(recipeSharesTable.id, targetId), eq(recipeSharesTable.recipientUserId, userId)))
+    .limit(1);
+  if (!share) return null;
+  return { reportedUserId: share.senderUserId, snapshot: `Shared recipe: ${share.recipe.name}. ${share.recipe.description}` };
+}
+
+export const reportFriendContent = route(async (req, res): Promise<void> => {
+  const userId = requireUserId(req, res);
+  if (!userId) return;
+  const parsed = ReportFriendContentBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: "That report couldn't be read. Please try again." });
+    return;
+  }
+  const { kind, targetId } = parsed.data;
+  const reason = (parsed.data.reason ?? "").trim();
+  const [recent] = await db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(contentReportsTable)
+    .where(and(
+      eq(contentReportsTable.reporterUserId, userId),
+      gte(contentReportsTable.createdAt, new Date(Date.now() - 24 * 60 * 60 * 1000)),
+    ));
+  if ((recent?.count ?? 0) >= REPORTS_PER_DAY) {
+    res.status(429).json({ error: "You've sent a lot of reports today. We're on them; you can also block the person." });
+    return;
+  }
+  const target = await reportTarget(userId, kind, targetId);
+  if (!target) {
+    res.status(404).json({ error: "That isn't available to report." });
+    return;
+  }
+  const [report] = await db
+    .insert(contentReportsTable)
+    .values({
+      reporterUserId: userId,
+      reportedUserId: target.reportedUserId,
+      kind,
+      targetId,
+      reason,
+      snapshot: target.snapshot.slice(0, 2000),
+    })
+    .returning();
+
+  // The report is saved either way; the email is how someone sees it quickly.
+  const inbox = process.env.REPORTS_EMAIL || process.env.NEXT_PUBLIC_SUPPORT_EMAIL;
+  if (inbox) {
+    const [reporter, reported] = await Promise.all([
+      db.select().from(usersTable).where(eq(usersTable.id, userId)).limit(1),
+      db.select().from(usersTable).where(eq(usersTable.id, target.reportedUserId)).limit(1),
+    ]);
+    const outcome = await sendEmail({
+      to: inbox,
+      ...contentReportEmail({
+        reportId: report.id,
+        kind,
+        reporter: reporter[0]?.username ? `@${reporter[0].username}` : userId,
+        reported: reported[0]?.username ? `@${reported[0].username}` : target.reportedUserId,
+        reportedUserId: target.reportedUserId,
+        reason,
+        snapshot: report.snapshot,
+      }),
+    });
+    if (outcome !== "sent") req.log.warn({ reportId: report.id, outcome }, "Content report email was not sent");
+  }
+  res.status(201).json(ReportFriendContentResponse.parse({ id: report.id }));
 });
 
 export const toggleMealPostReaction = route(async (req, res): Promise<void> => {

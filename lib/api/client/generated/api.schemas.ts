@@ -626,6 +626,40 @@ export type FriendConnection = FriendAccount & {
 
 export interface FriendsResponse {
   connections: FriendConnection[];
+  blocked: FriendAccount[];
+}
+
+export interface FriendBlockInput {
+  /**
+   * @minLength 1
+   * @maxLength 120
+   */
+  userId: string;
+}
+
+export type ContentReportInputKind =
+  (typeof ContentReportInputKind)[keyof typeof ContentReportInputKind];
+
+export const ContentReportInputKind = {
+  post: "post",
+  comment: "comment",
+  recipe: "recipe",
+  account: "account",
+} as const;
+
+export interface ContentReportInput {
+  kind: ContentReportInputKind;
+  /**
+   * @minLength 1
+   * @maxLength 120
+   */
+  targetId: string;
+  /** @maxLength 500 */
+  reason?: string;
+}
+
+export interface ContentReportReceipt {
+  id: string;
 }
 
 export interface FriendRequestInput {

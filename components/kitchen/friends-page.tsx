@@ -14,33 +14,41 @@ import {
   useAcceptFriendInvite,
   useAcceptFriendRequest,
   useAddMealPostComment,
+  useBlockFriend,
   useCreateFriendChallenge,
   useCreateFriendInvite,
   useCreateMealPost,
   useDeleteMealPost,
+  useDeleteMealPostComment,
   useGetFriendChallenges,
   useGetFriends,
   useGetFriendsFeed,
   useGetFriendProfile,
   useJoinFriendChallenge,
   useLogFriendChallengeProgress,
+  useRemoveFriend,
+  useReportFriendContent,
   useRequestMealPhotoUpload,
   useSaveSharedRecipe,
   useSearchFriendByUsername,
   useSendFriendRequest,
   useShareRecipeWithFriend,
   useToggleMealPostReaction,
+  useUnblockFriend,
   useUpdateMealPost,
   useUpdateFriendProfile,
 } from "@/lib/api/client";
-import type { MealPostReactionInputEmoji } from "@/lib/api/client";
+import type { ContentReportInputKind, MealPostReactionInputEmoji } from "@/lib/api/client";
 import {
   ArrowUpRight,
   Check,
   CheckCircle2,
   ChefHat,
   Clock3,
+  Ban,
   Copy,
+  Ellipsis,
+  Flag,
   Heart,
   ImagePlus,
   LoaderCircle,
@@ -51,8 +59,10 @@ import {
   ShieldCheck,
   Sparkles,
   Trash2,
+  UserMinus,
   UsersRound,
   Utensils,
+  X,
 } from "lucide-react";
 
 type Meal = {
@@ -80,6 +90,16 @@ const reactions = [
   { value: "✨", label: "Shine", icon: <Sparkles size={13} /> },
   { value: "🙌", label: "Cheers", icon: <UsersRound size={13} /> },
 ] as const;
+/** Something a person can report or block from: a friend, a post, a comment or a shared recipe. */
+type SafetyTarget = {
+  kind: ContentReportInputKind;
+  targetId: string;
+  userId: string;
+  name: string;
+  username: string | null;
+  isFriend?: boolean;
+};
+
 const cx = (...classes: Array<string | false | undefined>) => classes.filter(Boolean).join(" ");
 const dateLabel = (date: string) =>
   new Date(date).toLocaleDateString(undefined, { month: "short", day: "numeric" });
@@ -173,6 +193,13 @@ export default function FriendsPage({ meals, onSaveRecipe, inviteCode, currentUs
   const createChallenge = useCreateFriendChallenge();
   const joinChallenge = useJoinFriendChallenge();
   const logProgress = useLogFriendChallengeProgress();
+  const removeFriend = useRemoveFriend();
+  const blockFriend = useBlockFriend();
+  const unblockFriend = useUnblockFriend();
+  const reportContent = useReportFriendContent();
+  const deleteComment = useDeleteMealPostComment();
+  const [safety, setSafety] = useState<SafetyTarget | null>(null);
+  const [reportReason, setReportReason] = useState("");
 
   const [feedback, setFeedback] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
@@ -200,6 +227,7 @@ export default function FriendsPage({ meals, onSaveRecipe, inviteCode, currentUs
   const recipeShares = feedQuery.data?.recipeShares ?? [];
   const challenges = challengesQuery.data?.challenges ?? [];
   const profile = profileQuery.data;
+  const blockedAccounts = friendsQuery.data?.blocked ?? [];
 
   const refreshFriends = () => {
     void queryClient.invalidateQueries({ queryKey: getGetFriendsQueryKey() });
@@ -232,6 +260,63 @@ export default function FriendsPage({ meals, onSaveRecipe, inviteCode, currentUs
       },
       onError: (error) => setErrorMessage(friendlyError(error)),
     }));
+  };
+  const openSafety = (target: SafetyTarget) => {
+    setReportReason("");
+    setSafety((current) => current?.kind === target.kind && current.targetId === target.targetId ? null : target);
+  };
+  const handle = (target: SafetyTarget) => target.username ? `@${target.username}` : target.name;
+  const sendReport = (target: SafetyTarget) => runAction(() => reportContent.mutate(
+    { data: { kind: target.kind, targetId: target.targetId, reason: reportReason.trim() } },
+    {
+      onSuccess: () => {
+        setSafety(null);
+        setReportReason("");
+        setFeedback(`Thanks for telling us. We’ll look into it. You can also block ${handle(target)} so you don’t see them.`);
+      },
+      onError: (error) => setErrorMessage(friendlyError(error)),
+    },
+  ));
+  const block = (target: SafetyTarget) => {
+    if (!window.confirm(`Block ${handle(target)}? You’ll stop being friends, and neither of you will see the other’s posts, comments or recipes, or be able to find each other.`)) return;
+    runAction(() => blockFriend.mutate({ data: { userId: target.userId } }, {
+      onSuccess: () => { setSafety(null); setFeedback(`${handle(target)} is blocked.`); refreshFriends(); },
+      onError: (error) => setErrorMessage(friendlyError(error)),
+    }));
+  };
+  const unfriend = (userId: string, message: string, confirmText?: string) => {
+    if (confirmText && !window.confirm(confirmText)) return;
+    runAction(() => removeFriend.mutate({ userId }, {
+      onSuccess: () => { setSafety(null); setFeedback(message); refreshFriends(); },
+      onError: (error) => setErrorMessage(friendlyError(error)),
+    }));
+  };
+  const removeComment = (postId: string, commentId: string) => {
+    if (!window.confirm("Delete this comment?")) return;
+    runAction(() => deleteComment.mutate({ postId, commentId }, {
+      onSuccess: () => { setFeedback("The comment was deleted."); refreshFeed(); },
+      onError: (error) => setErrorMessage(friendlyError(error)),
+    }));
+  };
+  const safetyPanel = (target: SafetyTarget) => {
+    if (safety?.kind !== target.kind || safety.targetId !== target.targetId) return null;
+    const what = target.kind === "account" ? handle(target) : target.kind === "recipe" ? "this recipe" : `this ${target.kind}`;
+    const testKey = `${target.kind}-${target.targetId}`;
+    return (
+      <div className="mt-2 rounded-2xl border border-border bg-muted p-3.5" data-testid={`panel-safety-${testKey}`}>
+        <div className="flex items-start justify-between gap-2">
+          <p className="text-sm font-semibold">Something not right with {what}?</p>
+          <button type="button" aria-label="Close" onClick={() => setSafety(null)} className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-card" data-testid={`button-close-safety-${testKey}`}><X size={15} /></button>
+        </div>
+        <label className="sr-only" htmlFor={`report-reason-${testKey}`}>What’s wrong?</label>
+        <textarea id={`report-reason-${testKey}`} value={reportReason} onChange={(event) => setReportReason(event.target.value)} maxLength={500} rows={2} placeholder="What’s wrong? (optional)" className="mt-2 w-full resize-y rounded-xl border border-border bg-background px-3 py-2 text-sm outline-none focus:border-primary" data-testid={`input-report-reason-${testKey}`} />
+        <div className="mt-2 flex flex-wrap gap-2">
+          <Button kind="outline" testId={`button-report-${testKey}`} disabled={reportContent.isPending} onClick={() => sendReport(target)}>{reportContent.isPending ? <LoaderCircle className="animate-spin" size={14} /> : <Flag size={14} />}Report {target.kind === "account" ? "" : what}</Button>
+          {target.isFriend && <Button kind="outline" testId={`button-remove-friend-${target.userId}`} disabled={removeFriend.isPending} onClick={() => unfriend(target.userId, `${handle(target)} is no longer in your circle.`, `Remove ${handle(target)} from your friends? You’ll stop seeing each other’s meals and recipes.`)}><UserMinus size={14} />Remove friend</Button>}
+          <Button kind="quiet" testId={`button-block-${testKey}`} disabled={blockFriend.isPending} onClick={() => block(target)}><Ban size={14} />Block {handle(target)}</Button>
+        </div>
+      </div>
+    );
   };
   const refreshChallenges = () => void queryClient.invalidateQueries({ queryKey: getGetFriendChallengesQueryKey() });
   const runAction = (action: () => void) => {
@@ -329,6 +414,7 @@ export default function FriendsPage({ meals, onSaveRecipe, inviteCode, currentUs
               <form onSubmit={handleProfileSubmit} className="rounded-2xl bg-muted p-4">
                 <label htmlFor="friend-username" className="text-sm font-semibold">Choose your username</label>
                 <p className="mb-3 mt-1 text-xs leading-5 text-muted-foreground">Friends can use it to find you. Use 3–24 letters, numbers, or underscores.</p>
+                <p className="mb-3 text-xs leading-5 text-muted-foreground" data-testid="text-friends-rules">By setting a username, you agree to the <a href={`${webOrigin()}/support#friends-rules`} target="_blank" rel="noreferrer" className="font-semibold text-foreground underline">Friends rules</a>: keep it kind, with no harassment, hate or explicit content.</p>
                 <div className="flex flex-col gap-2 sm:flex-row">
                   <div className="relative flex-1"><span className="absolute left-3 top-2.5 text-sm text-muted-foreground">@</span><input id="friend-username" className="w-full rounded-xl border border-border bg-background py-2.5 pl-8 pr-3 text-sm outline-none focus:border-primary" value={username} onChange={(event) => setUsername(event.target.value)} minLength={3} maxLength={24} pattern="[a-zA-Z0-9_]+" required data-testid="input-friend-username" /></div>
                   <Button type="submit" testId="button-save-username" disabled={updateProfile.isPending}>{updateProfile.isPending ? <LoaderCircle className="animate-spin" size={15} /> : <Check size={15} />}Set username</Button>
@@ -371,10 +457,13 @@ export default function FriendsPage({ meals, onSaveRecipe, inviteCode, currentUs
             </div>}
             {friendsQuery.isLoading ? <div className="mt-4 h-20 animate-pulse rounded-2xl bg-muted" /> : friendsQuery.isError ? <div className="mt-4 rounded-xl bg-error-soft p-3 text-sm text-destructive"><p>Friend connections didn’t load.</p><button className="mt-2 underline" onClick={() => friendsQuery.refetch()} data-testid="button-retry-friends">Try again</button></div> : (
               <div className="mt-4 space-y-2">
-                {incoming.map((friend) => <div key={friend.userId} className="flex items-center justify-between rounded-2xl bg-muted px-4 py-3" data-testid={`card-incoming-request-${friend.userId}`}><div><p className="text-sm font-semibold">{friend.displayName}</p><p className="text-xs text-muted-foreground">@{friend.username} sent a request</p></div><Button testId={`button-accept-request-${friend.userId}`} disabled={acceptRequest.isPending} onClick={() => runAction(() => acceptRequest.mutate({ requestId: friend.requestId ?? "" }, { onSuccess: () => { setFeedback(`You and ${friend.displayName} are connected.`); refreshFriends(); }, onError: (error) => setErrorMessage(friendlyError(error)) }))}><Check size={14} />Accept</Button></div>)}
-                {acceptedFriends.length > 0 && <div className="flex flex-wrap gap-2 pt-1">{acceptedFriends.map((friend) => <span key={friend.userId} className="rounded-full border border-border bg-card px-3 py-1.5 text-xs text-foreground" data-testid={`friend-chip-${friend.userId}`}>{friend.displayName} <span className="text-muted-foreground">@{friend.username}</span></span>)}</div>}
-                {outgoing.map((friend) => <p key={friend.userId} className="text-xs text-muted-foreground" data-testid={`status-outgoing-request-${friend.userId}`}>Request sent to @{friend.username}</p>)}
-                {!friends.length && <div className="rounded-2xl border border-dashed border-border px-4 py-5 text-center"><p className="font-serif text-lg">Your table has room.</p><p className="mt-1 text-xs text-muted-foreground">Search for someone you know, or send them a private invite.</p></div>}
+                {incoming.map((friend) => <div key={friend.userId} className="flex items-center justify-between rounded-2xl bg-muted px-4 py-3" data-testid={`card-incoming-request-${friend.userId}`}><div><p className="text-sm font-semibold">{friend.displayName}</p><p className="text-xs text-muted-foreground">@{friend.username} sent a request</p></div><div className="flex items-center gap-1"><Button kind="quiet" testId={`button-decline-request-${friend.userId}`} disabled={removeFriend.isPending} onClick={() => unfriend(friend.userId, "Request declined.")}>Decline</Button><Button testId={`button-accept-request-${friend.userId}`} disabled={acceptRequest.isPending} onClick={() => runAction(() => acceptRequest.mutate({ requestId: friend.requestId ?? "" }, { onSuccess: () => { setFeedback(`You and ${friend.displayName} are connected.`); refreshFriends(); }, onError: (error) => setErrorMessage(friendlyError(error)) }))}><Check size={14} />Accept</Button><button type="button" aria-label={`More for @${friend.username}`} onClick={() => openSafety({ kind: "account", targetId: friend.userId, userId: friend.userId, name: friend.displayName, username: friend.username })} className="grid h-9 w-9 place-items-center rounded-full text-muted-foreground hover:bg-card" data-testid={`button-more-request-${friend.userId}`}><Ellipsis size={16} /></button></div></div>)}
+                {incoming.map((friend) => <div key={`safety-${friend.userId}`}>{safetyPanel({ kind: "account", targetId: friend.userId, userId: friend.userId, name: friend.displayName, username: friend.username })}</div>)}
+                {acceptedFriends.length > 0 && <div className="flex flex-wrap gap-2 pt-1">{acceptedFriends.map((friend) => <button type="button" key={friend.userId} aria-expanded={safety?.kind === "account" && safety.targetId === friend.userId} onClick={() => openSafety({ kind: "account", targetId: friend.userId, userId: friend.userId, name: friend.displayName, username: friend.username, isFriend: true })} className="rounded-full border border-border bg-card px-3 py-1.5 text-xs text-foreground hover:bg-muted" data-testid={`friend-chip-${friend.userId}`}>{friend.displayName} <span className="text-muted-foreground">@{friend.username}</span></button>)}</div>}
+                {acceptedFriends.map((friend) => <div key={`safety-${friend.userId}`}>{safetyPanel({ kind: "account", targetId: friend.userId, userId: friend.userId, name: friend.displayName, username: friend.username, isFriend: true })}</div>)}
+                {outgoing.map((friend) => <p key={friend.userId} className="text-xs text-muted-foreground" data-testid={`status-outgoing-request-${friend.userId}`}>Request sent to @{friend.username} · <button type="button" className="underline hover:text-foreground disabled:opacity-50" disabled={removeFriend.isPending} onClick={() => unfriend(friend.userId, "Request cancelled.")} data-testid={`button-cancel-request-${friend.userId}`}>Cancel</button></p>)}
+                {blockedAccounts.length > 0 && <div className="pt-1" data-testid="list-blocked-accounts"><p className="text-[11px] font-semibold text-muted-foreground">Blocked</p><div className="mt-1.5 flex flex-wrap gap-2">{blockedAccounts.map((account) => <span key={account.userId} className="inline-flex items-center gap-1.5 rounded-full border border-border bg-muted px-3 py-1 text-xs text-muted-foreground" data-testid={`chip-blocked-${account.userId}`}>@{account.username ?? account.displayName}<button type="button" className="font-semibold text-foreground underline disabled:opacity-50" disabled={unblockFriend.isPending} onClick={() => runAction(() => unblockFriend.mutate({ userId: account.userId }, { onSuccess: () => { setFeedback(`@${account.username ?? account.displayName} is unblocked.`); refreshFriends(); }, onError: (error) => setErrorMessage(friendlyError(error)) }))} data-testid={`button-unblock-${account.userId}`}>Unblock</button></span>)}</div></div>}
+                {!friends.length && !blockedAccounts.length && <div className="rounded-2xl border border-dashed border-border px-4 py-5 text-center"><p className="font-serif text-lg">Your table has room.</p><p className="mt-1 text-xs text-muted-foreground">Search for someone you know, or send them a private invite.</p></div>}
               </div>
             )}
           </section>
@@ -421,7 +510,9 @@ export default function FriendsPage({ meals, onSaveRecipe, inviteCode, currentUs
                     <button type="button" aria-label={`Edit caption for ${post.recipeName ?? "meal post"}`} onClick={() => { setEditingPostId(post.id); setEditingCaption(post.caption); }} className="grid h-9 w-9 place-items-center rounded-full text-muted-foreground hover:bg-muted" data-testid={`button-edit-meal-post-${post.id}`}><Pencil size={15} /></button>
                     <button type="button" aria-label={`Delete ${post.recipeName ?? "meal post"}`} disabled={deletePost.isPending} onClick={() => removeMealPost(post.id)} className="grid h-9 w-9 place-items-center rounded-full text-destructive hover:bg-error-soft disabled:opacity-50" data-testid={`button-delete-meal-post-${post.id}`}><Trash2 size={15} /></button>
                   </div>}
+                  {post.authorUserId !== currentUserId && <button type="button" aria-label={`Report or block ${post.authorDisplayName}`} onClick={() => openSafety({ kind: "post", targetId: post.id, userId: post.authorUserId, name: post.authorDisplayName, username: post.authorUsername })} className="grid h-9 w-9 place-items-center rounded-full text-muted-foreground hover:bg-muted" data-testid={`button-more-meal-post-${post.id}`}><Ellipsis size={16} /></button>}
                 </div>
+                {safetyPanel({ kind: "post", targetId: post.id, userId: post.authorUserId, name: post.authorDisplayName, username: post.authorUsername }) && <div className="px-4 pb-3">{safetyPanel({ kind: "post", targetId: post.id, userId: post.authorUserId, name: post.authorDisplayName, username: post.authorUsername })}</div>}
                 <PrivatePhoto path={post.mediaUrl} alt={post.recipeName ? `${post.recipeName} shared meal` : "A meal shared by a friend"} className="max-h-[420px] w-full bg-muted object-cover" loading="lazy" data-testid={`img-meal-post-${post.id}`} />
                 {editingPostId === post.id ? <form onSubmit={(event) => { event.preventDefault(); savePostCaption(post.id); }} className="space-y-2 px-4 pt-3">
                   <label className="sr-only" htmlFor={`edit-caption-${post.id}`}>Edit meal caption</label>
@@ -435,14 +526,26 @@ export default function FriendsPage({ meals, onSaveRecipe, inviteCode, currentUs
                   const found = post.reactions.find((item) => item.emoji === reaction.value);
                   return <button type="button" key={reaction.value} aria-label={`React ${reaction.label}`} aria-pressed={found?.reactedByMe ?? false} onClick={() => runAction(() => toggleReaction.mutate({ postId: post.id, data: { emoji: reaction.value as MealPostReactionInputEmoji } }, { onSuccess: refreshFeed, onError: (error) => setErrorMessage(friendlyError(error)) }))} className={cx("inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition hover:-translate-y-0.5", found?.reactedByMe ? "border-sunset-coral bg-sunset-coral-soft text-foreground" : "border-secondary bg-sunset-cream text-success")} data-testid={`button-react-${post.id}-${encodeURIComponent(reaction.value)}`}>{reaction.icon}<span>{found?.count ?? 0}</span></button>;
                 })}</div>
-                {post.comments.length > 0 && <div className="space-y-2 border-t border-border px-4 py-3">{post.comments.map((comment) => <p key={comment.id} className="text-xs leading-5" data-testid={`text-comment-${comment.id}`}><span className="font-semibold">{comment.authorDisplayName}</span> <span className="text-muted-foreground">{comment.text}</span></p>)}</div>}
+                {post.comments.length > 0 && <div className="space-y-2 border-t border-border px-4 py-3">{post.comments.map((comment) => {
+                  const target: SafetyTarget = { kind: "comment", targetId: comment.id, userId: comment.authorUserId, name: comment.authorDisplayName, username: comment.authorUsername };
+                  const canDelete = comment.authorUserId === currentUserId || post.authorUserId === currentUserId;
+                  return <div key={comment.id}>
+                    <div className="group flex items-start gap-2">
+                      <p className="min-w-0 flex-1 text-xs leading-5" data-testid={`text-comment-${comment.id}`}><span className="font-semibold">{comment.authorDisplayName}</span> <span className="text-muted-foreground">{comment.text}</span></p>
+                      {comment.authorUserId !== currentUserId && <button type="button" aria-label={`Report or block ${comment.authorDisplayName}'s comment`} onClick={() => openSafety(target)} className="grid h-6 w-6 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-muted" data-testid={`button-more-comment-${comment.id}`}><Flag size={12} /></button>}
+                      {canDelete && <button type="button" aria-label="Delete comment" disabled={deleteComment.isPending} onClick={() => removeComment(post.id, comment.id)} className="grid h-6 w-6 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-error-soft hover:text-destructive disabled:opacity-50" data-testid={`button-delete-comment-${comment.id}`}><Trash2 size={12} /></button>}
+                    </div>
+                    {safetyPanel(target)}
+                  </div>;
+                })}</div>}
                 <form onSubmit={(event) => { event.preventDefault(); const text = (commentDrafts[post.id] ?? "").trim(); if (!text) return; runAction(() => addComment.mutate({ postId: post.id, data: { text } }, { onSuccess: () => { setCommentDrafts((drafts) => ({ ...drafts, [post.id]: "" })); refreshFeed(); setFeedback("Your comment was added."); }, onError: (error) => setErrorMessage(friendlyError(error)) })); }} className="flex gap-2 border-t border-border p-3.5">
                   <input value={commentDrafts[post.id] ?? ""} onChange={(event) => setCommentDrafts((drafts) => ({ ...drafts, [post.id]: event.target.value }))} maxLength={500} placeholder="Leave a kind note…" aria-label={`Comment on ${post.authorDisplayName}'s meal`} className="min-w-0 flex-1 rounded-full border border-border bg-background px-4 py-2 text-xs outline-none focus:border-primary" data-testid={`input-comment-${post.id}`} />
                   <button type="submit" aria-label="Send comment" disabled={addComment.isPending} className="grid h-9 w-9 place-items-center rounded-full bg-primary text-primary-foreground disabled:opacity-50" data-testid={`button-comment-${post.id}`}><MessageCircle size={15} /></button>
                 </form>
               </article>)}
               {recipeShares.map((share) => <article key={share.id} className="rounded-[20px] border border-border bg-sunset-sun-soft p-4 sm:p-5" data-testid={`card-shared-recipe-${share.id}`}>
-                <div className="flex items-start gap-3"><div className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-secondary text-foreground"><ChefHat size={19} /></div><div className="min-w-0 flex-1"><p className="text-xs text-muted-foreground">{share.senderDisplayName} shared a recipe</p><h3 className="mt-0.5 font-serif text-xl">{share.recipe.name}</h3><p className="mt-1 text-xs leading-5 text-muted-foreground">{share.recipe.description}</p></div></div>
+                <div className="flex items-start gap-3"><div className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-secondary text-foreground"><ChefHat size={19} /></div><div className="min-w-0 flex-1"><p className="text-xs text-muted-foreground">{share.senderDisplayName} shared a recipe</p><h3 className="mt-0.5 font-serif text-xl">{share.recipe.name}</h3><p className="mt-1 text-xs leading-5 text-muted-foreground">{share.recipe.description}</p></div>{share.senderUserId !== currentUserId && <button type="button" aria-label={`Report or block ${share.senderDisplayName}`} onClick={() => openSafety({ kind: "recipe", targetId: share.id, userId: share.senderUserId, name: share.senderDisplayName, username: share.senderUsername })} className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-card" data-testid={`button-more-shared-recipe-${share.id}`}><Ellipsis size={16} /></button>}</div>
+                {safetyPanel({ kind: "recipe", targetId: share.id, userId: share.senderUserId, name: share.senderDisplayName, username: share.senderUsername })}
                 <div className="mt-3 flex flex-wrap gap-2 text-[11px] text-muted-foreground"><span className="rounded-full bg-card px-2.5 py-1">{share.recipe.category}</span><span className="inline-flex items-center gap-1 rounded-full bg-card px-2.5 py-1"><Clock3 size={12} />{share.recipe.prepMinutes} min</span><span className="rounded-full bg-card px-2.5 py-1">{share.recipe.ingredients.length} ingredients</span></div>
                 {share.savedAt ? <p className="mt-3 text-xs font-semibold text-success" data-testid={`status-recipe-saved-${share.id}`}>Saved to your recipe box</p> : <Button kind="outline" testId={`button-save-shared-recipe-${share.id}`} disabled={saveShared.isPending} onClick={() => runAction(() => saveShared.mutate({ shareId: share.id }, { onSuccess: (saved) => {
                   onSaveRecipe({ ...saved.recipe, sharedBy: { username: saved.sharedByUsername, displayName: saved.sharedByDisplayName } });
@@ -492,7 +595,7 @@ export default function FriendsPage({ meals, onSaveRecipe, inviteCode, currentUs
               })}
             </div> : <div className="mt-4 rounded-2xl border border-dashed border-border px-4 py-5 text-center"><p className="font-serif text-lg">No challenges yet.</p><p className="mt-1 text-xs leading-5 text-muted-foreground">Start one with your friends, or join when someone invites you.</p></div>}
           </section>
-          <p className="flex items-start gap-2 px-2 text-[11px] leading-5 text-muted-foreground"><ShieldCheck className="mt-0.5 shrink-0" size={14} />Meal posts, comments, and recipes are shared only with accepted friends.</p>
+          <p className="flex items-start gap-2 px-2 text-[11px] leading-5 text-muted-foreground"><ShieldCheck className="mt-0.5 shrink-0" size={14} />Meal posts, comments, and recipes are shared only with accepted friends. Tap a friend, or the ⋯ on a post, to report or block.</p>
         </aside>
       </div>
     </div>
