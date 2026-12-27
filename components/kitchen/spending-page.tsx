@@ -1,7 +1,7 @@
 'use client';
 
 import { PrivatePhoto } from '@/components/private-photo';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import type { PurchaseEvent } from '@/lib/food-history';
 import { BottomSheet } from '@/components/bottom-sheet';
@@ -9,7 +9,7 @@ import { revealOnMount } from '@/lib/viewport';
 import { Form } from '@/components/ui/form';
 import {
   ArrowDownRight, ArrowUpRight, Camera, Check, ChevronDown,
-  Clock3, Image as ImageIcon, Lock, Plus, ReceiptText, Sparkles, X,
+  Clock3, Image as ImageIcon, Lock, Plus, ReceiptText, Sparkles, Trash2, X,
 } from 'lucide-react';
 
 export interface SpendingPageProps {
@@ -18,6 +18,9 @@ export interface SpendingPageProps {
   usualStore: string;
   onSavePurchase: (purchase: PurchaseEvent, replacePurchaseId?: string) => void;
   onScanReceipt: () => void;
+  /** How many pantry items a receipt trip added (and that are still there). */
+  pantryAddedBy?: (purchaseId: string) => number;
+  onRemovePurchase?: (purchaseId: string, alsoPantry: boolean) => void;
 }
 
 type ManualFormValues = { store: string; purchaseDate: string; total: string; note: string };
@@ -52,10 +55,17 @@ const storeLabel = (purchase: PurchaseEvent) => {
 const receiptPhotoUrl = (uploadId: string) =>
   `/api/receipts/uploads/${encodeURIComponent(uploadId)}/photo`;
 
-export default function SpendingPage({ purchases, currentBudget, usualStore, onSavePurchase, onScanReceipt }: SpendingPageProps) {
+export default function SpendingPage({ purchases, currentBudget, usualStore, onSavePurchase, onScanReceipt, pantryAddedBy, onRemovePurchase }: SpendingPageProps) {
+  const [removing, setRemoving] = useState<PurchaseEvent | null>(null);
+  const [removePantryToo, setRemovePantryToo] = useState(true);
   const [manualOpen, setManualOpen] = useState(false);
   const [manualReplaceId, setManualReplaceId] = useState('');
   const [savedMessage, setSavedMessage] = useState('');
+  useEffect(() => {
+    if (!savedMessage) return;
+    const timer = window.setTimeout(() => setSavedMessage(''), 6000);
+    return () => window.clearTimeout(timer);
+  }, [savedMessage]);
   const [viewingReceipt, setViewingReceipt] = useState<PurchaseEvent | null>(null);
   const [receiptImageFailed, setReceiptImageFailed] = useState(false);
   const manualForm = useForm<ManualFormValues>({
@@ -204,6 +214,7 @@ export default function SpendingPage({ purchases, currentBudget, usualStore, onS
                <div className="flex items-center gap-3 sm:w-[190px]"><span className={`relative z-[1] grid h-10 w-10 shrink-0 place-items-center rounded-[14px] border-[3px] border-card ${actual ? 'bg-sunset-success-soft text-sunset-ocean' : 'bg-sunset-sun-soft text-sunset-coral'}`}>{actual ? <Check size={18}/> : <Clock3 size={17}/>}</span><div><p className="text-[11px] font-bold">{labelDate(purchase.purchasedAt)}</p><p className="mt-0.5 text-[9px] text-muted-foreground">{storeLabel(purchase)}</p></div></div>
               <div className="min-w-0 flex-1 sm:border-l sm:border-border sm:pl-4"><div className="flex flex-wrap items-center gap-2"><span className={`rounded-full px-2.5 py-1 text-[9px] font-bold ${actual ? 'bg-sunset-success-soft text-sunset-ocean' : 'border border-dashed border-sunset-salmon/55 text-warning'}`}>{sourceLabel}</span>{purchase.source === 'weekly-list' && <span className="text-[9px] text-muted-foreground">From weekly list</span>}{purchase.source === 'manual' && <span className="text-[9px] text-muted-foreground">Added by hand</span>}{realPriced > 0 && <span className="inline-flex items-center gap-0.5 rounded-full bg-sunset-success-soft px-2 py-0.5 text-[9px] font-bold text-sunset-ocean" data-testid={`badge-real-prices-${purchase.id}`}><Check size={10}/>{realPriced} real {realPriced === 1 ? 'price' : 'prices'}</span>}{purchase.receiptUploadId && <button type="button" onClick={() => { setReceiptImageFailed(false); setViewingReceipt(purchase); }} className="inline-flex items-center gap-1 rounded-full border border-sunset-ocean/30 px-2 py-0.5 text-[9px] font-bold text-sunset-ocean hover:bg-sunset-success-soft" data-testid={`button-view-receipt-${purchase.id}`}><ImageIcon size={10}/> Receipt</button>}</div><p className="mt-1.5 truncate text-[10px] text-muted-foreground">{purchase.note || (purchase.items.length ? purchase.items.slice(0, 4).map((item) => item.name).join(' · ') : actual ? 'Household grocery trip' : 'Planned basket, awaiting a receipt')}</p></div>
               <div className="flex items-center justify-between border-t border-border/70 pt-2 sm:min-w-[120px] sm:justify-end sm:border-0 sm:pt-0"><span className="text-[9px] text-muted-foreground sm:hidden">{sourceLabel}</span><div className="text-right"><p className="text-[16px] font-bold tabular-nums" data-testid={`text-purchase-total-${purchase.id}`}>{money(amount)}</p>{!actual && <p className="text-[9px] text-warning">not final yet</p>}</div>{index === 0 && <span className="sr-only">Most recent purchase</span>}</div>
+              {onRemovePurchase && <button type="button" onClick={() => { setRemovePantryToo(true); setRemoving(purchase); }} aria-label={`Remove the ${storeLabel(purchase)} trip on ${labelDate(purchase.purchasedAt)}`} className="absolute right-3 top-3 grid h-8 w-8 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-destructive sm:static sm:shrink-0" data-testid={`button-remove-purchase-${purchase.id}`}><Trash2 size={15}/></button>}
             </article>;
           })}
         </div>}
@@ -211,6 +222,15 @@ export default function SpendingPage({ purchases, currentBudget, usualStore, onS
         {history.length > 0 && estimatedPurchases.length === 0 && <div className="mt-3 flex items-center gap-2 rounded-2xl bg-sunset-success-soft px-4 py-3 text-[10px] font-semibold text-sunset-ocean" data-testid="notice-all-actual"><ArrowUpRight size={15}/> Every trip has a paid total. Nicely kept.</div>}
       </section>
       <p className="flex items-center justify-center gap-1.5 pb-2 text-center text-[9px] text-muted-foreground"><Lock size={12}/> Receipt photos are read and then let go — unless you tick “Keep a copy”, which only your household can see.</p>
+      {removing && onRemovePurchase && (() => {
+        const added = pantryAddedBy?.(removing.id) ?? 0;
+        return <BottomSheet title="Remove this trip?" onClose={() => setRemoving(null)}>
+          <p className="text-[14px] leading-relaxed text-muted-foreground">The {money(removing.actualTotal ?? removing.estimatedTotal)} {storeLabel(removing)} trip on {labelDate(removing.purchasedAt)} comes out of your spending and history, for everyone in the household. Handy for a receipt scanned twice or one that went wrong.</p>
+          {added > 0 && <label className="mt-4 flex cursor-pointer items-start gap-3 rounded-2xl bg-muted/60 px-4 py-3"><input type="checkbox" checked={removePantryToo} onChange={(event) => setRemovePantryToo(event.target.checked)} className="mt-1 h-4 w-4 accent-sunset-ocean" data-testid="checkbox-remove-trip-pantry"/><span className="text-[14px] font-semibold">Also take the {added} {added === 1 ? 'thing' : 'things'} it added out of the pantry<span className="mt-0.5 block text-[12px] font-normal text-muted-foreground">Leave this off if you still have them.</span></span></label>}
+          {removing.receiptUploadId && <p className="mt-3 flex items-center gap-1.5 text-[12px] text-muted-foreground"><Lock size={12}/> The receipt copy you kept is deleted too.</p>}
+          <div className="mt-5 grid grid-cols-2 gap-2"><button type="button" onClick={() => setRemoving(null)} className="h-11 rounded-full border border-border font-semibold"><span className="text-[14px]">Keep it</span></button><button type="button" onClick={() => { onRemovePurchase(removing.id, added > 0 && removePantryToo); setRemoving(null); setSavedMessage('Trip removed.'); }} className="h-11 rounded-full bg-destructive font-semibold text-white" data-testid="button-confirm-remove-purchase"><span className="text-[14px]">Remove trip</span></button></div>
+        </BottomSheet>;
+      })()}
       {viewingReceipt?.receiptUploadId && <BottomSheet title={`${storeLabel(viewingReceipt)} · ${labelDate(viewingReceipt.purchasedAt)}`} onClose={() => setViewingReceipt(null)}>
         {receiptImageFailed
           ? <p className="rounded-2xl bg-sunset-error-soft px-4 py-3 text-[12px]" data-testid="text-receipt-image-error">We couldn’t open this receipt copy just now. The prices from it are still saved.</p>

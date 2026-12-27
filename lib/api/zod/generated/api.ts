@@ -1315,6 +1315,15 @@ export const RequestReceiptPhotoUploadResponse = zod.object({
 });
 
 /**
+ * @summary Delete a kept receipt copy (when its trip is removed)
+ */
+export const DeleteReceiptUploadParams = zod.object({
+  uploadId: zod.uuid(),
+});
+
+export const DeleteReceiptUploadResponse = zod.void();
+
+/**
  * @summary Stream a kept receipt copy to members of the household that saved it
  */
 export const GetReceiptPhotoParams = zod.object({

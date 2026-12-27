@@ -1,13 +1,14 @@
 import "server-only";
 import { and, eq } from "drizzle-orm";
 import {
+  DeleteReceiptUploadParams,
   GetReceiptPhotoParams,
   RequestReceiptPhotoUploadBody,
   RequestReceiptPhotoUploadResponse,
 } from "@/lib/api/zod";
 import { db, householdMembersTable, receiptUploadsTable } from "@/lib/server/db";
 import { route, type ApiRequest, type ApiResponse } from "@/lib/server/http";
-import { createReceiptPhotoUpload, getReceiptPhotoInfo, signedReceiptPhotoUrl } from "@/lib/server/storage";
+import { createReceiptPhotoUpload, getReceiptPhotoInfo, RECEIPT_PHOTO_BUCKET, removeStoredFiles, signedReceiptPhotoUrl } from "@/lib/server/storage";
 
 /**
  * Receipt copies are opt-in. The scan endpoint never stores the image; only when a
@@ -96,5 +97,28 @@ export const getReceiptPhoto = route(async (req, res): Promise<void> => {
   } catch (error) {
     req.log.error({ err: error, uploadId: upload.id }, "Receipt photo could not be served");
     res.status(500).json({ error: "We couldn't load that receipt just now." });
+  }
+});
+
+/** Removing a trip takes its kept receipt copy with it, for any member of that household. */
+export const deleteReceiptUpload = route(async (req, res): Promise<void> => {
+  const userId = requireUserId(req, res);
+  if (!userId) return;
+  const params = DeleteReceiptUploadParams.safeParse(req.params);
+  const householdId = params.success ? await householdIdFor(userId) : null;
+  if (!params.success || !householdId) {
+    res.sendStatus(204);
+    return;
+  }
+  try {
+    const [removed] = await db
+      .delete(receiptUploadsTable)
+      .where(and(eq(receiptUploadsTable.id, params.data.uploadId), eq(receiptUploadsTable.householdId, householdId)))
+      .returning({ objectPath: receiptUploadsTable.objectPath });
+    if (removed) await removeStoredFiles(RECEIPT_PHOTO_BUCKET, [removed.objectPath]);
+    res.sendStatus(204);
+  } catch (error) {
+    req.log.error({ err: error }, "Receipt copy could not be deleted");
+    res.status(500).json({ error: "We couldn't delete that receipt copy just now." });
   }
 });

@@ -1,7 +1,7 @@
 'use client';
 
 import { BodyPortal } from '@/components/body-portal';
-import { forwardRef, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { useRequestReceiptPhotoUpload, useScanReceiptPhoto } from '@/lib/api/client';
 import type { ReceiptScanResult } from '@/lib/api/client';
 import { Check, CircleAlert, ExternalLink, Loader2, Plus, ReceiptText, RotateCcw, Sparkles, Trash2, X } from 'lucide-react';
@@ -98,6 +98,12 @@ export const ReceiptScanFlow = forwardRef<ReceiptScanFlowHandle, ReceiptScanFlow
   const [keepCopy, setKeepCopy] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState<ReceiptSummary | null>(null);
+  // The saved note clears itself after a few seconds (it can also be closed).
+  useEffect(() => {
+    if (!saved) return;
+    const timer = window.setTimeout(() => setSaved(null), 6000);
+    return () => window.clearTimeout(timer);
+  }, [saved]);
 
   useImperativeHandle(ref, () => ({
     open: () => { setError(''); setSaved(null); inputRef.current?.click(); },

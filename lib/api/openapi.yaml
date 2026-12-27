@@ -947,6 +947,27 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+  /receipts/uploads/{uploadId}:
+    delete:
+      tags: [pantry]
+      operationId: deleteReceiptUpload
+      summary: Delete a kept receipt copy (when its trip is removed)
+      parameters:
+        - name: uploadId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Receipt copy deleted, or there was none
+        "401":
+          description: Not signed in
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
   /receipts/uploads/{uploadId}/photo:
     get:
       tags: [pantry]

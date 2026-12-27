@@ -94,7 +94,7 @@ export function PantryFirstPanel({
                   data-testid={`item-pantry-focus-${item.id}`}
                   className="flex min-w-0 items-center justify-between gap-3 rounded-xl bg-background px-3 py-2"
                 >
-                  <span className="min-w-0 truncate text-xs font-semibold text-foreground">{item.name}</span>
+                  <span className="min-w-0 [overflow-wrap:anywhere] text-xs font-semibold text-foreground">{item.name}</span>
                   <span className="shrink-0 text-[10px] text-muted-foreground">{item.quantity}</span>
                 </li>
               ))}

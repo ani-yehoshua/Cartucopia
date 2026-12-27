@@ -1,6 +1,6 @@
 import "server-only";
 import { route } from "@/lib/server/http";
-import { generateContent, GEMINI_BUSY_MESSAGE, PHOTO_READ, PHOTO_THINKING, GEMINI_TEXT_MODEL, GEMINI_VISION_MODEL, geminiBusy } from "@/lib/server/gemini";
+import { generateContent, GEMINI_BUSY_MESSAGE, PHOTO_READ, PHOTO_THINKING, RECEIPT_THINKING, GEMINI_TEXT_MODEL, GEMINI_VISION_MODEL, geminiBusy } from "@/lib/server/gemini";
 import {
   ScanPantryPhotoBody,
   ScanPantryPhotoResponse,
@@ -379,7 +379,7 @@ export const scanReceiptPhoto = route(async (req, res): Promise<void> => {
           role: "user",
           parts: [
             {
-              text: `Read this grocery receipt and return only one JSON object with this exact shape: {"store":"Trader Joe's","purchaseDate":"2026-12-14","subtotal":39.80,"total":42.37,"items":[{"name":"Baby spinach","receiptText":"BABY SPINACH","itemNumber":"288-08-0213","quantity":1,"unitPrice":2.99,"lineTotal":2.99,"isFood":true},{"name":"Organic bananas","receiptText":"ORG BNNA","itemNumber":null,"quantity":2.1,"unitPrice":0.29,"lineTotal":0.61,"isFood":true},{"name":"Paper towels","receiptText":"UP&UP PPR TWL","itemNumber":"012-34-5678","quantity":1,"unitPrice":5.49,"lineTotal":5.49,"isFood":false}]}. Use an ISO calendar date (YYYY-MM-DD). Use a numeric total that includes tax only when the receipt's final total is clearly labeled, and do not add up line items when no final total is visible. List each purchased product line once with a plain, readable product name (expand abbreviations like "ORG BNNA" to "Organic bananas" when obvious), the line's product text exactly as printed in receiptText, the item number printed on that line in itemNumber (for example Target's DPCI like 288-08-0004, or a UPC/SKU; null when the line has none), quantity (count or weight), unit price, line total after any line discount, and isFood: true for food and drink, false for anything else (cleaning supplies, toiletries, makeup, medicine, paper goods, pet supplies, clothing, home goods). Leave out tax, bag fees, deposits, coupons as separate lines, subtotal/total rows, and payment lines. Use null for any field that is absent or unreadable. Ignore payment card numbers, loyalty IDs, cashier names, addresses, phone numbers, and all other personal details. The photo is used for extraction only.`,
+              text: `Read this grocery receipt and return only one JSON object with this exact shape: {"store":"Trader Joe's","purchaseDate":"2026-12-14","subtotal":39.80,"total":42.37,"items":[{"name":"Baby spinach","receiptText":"BABY SPINACH","itemNumber":"288-08-0213","quantity":1,"unitPrice":2.99,"lineTotal":2.99,"isFood":true},{"name":"Organic bananas","receiptText":"ORG BNNA","itemNumber":null,"quantity":2.1,"unitPrice":0.29,"lineTotal":0.61,"isFood":true},{"name":"Paper towels","receiptText":"UP&UP PPR TWL","itemNumber":"012-34-5678","quantity":1,"unitPrice":5.49,"lineTotal":5.49,"isFood":false}]}. Use an ISO calendar date (YYYY-MM-DD). Use a numeric total that includes tax only when the receipt's final total is clearly labeled, and do not add up line items when no final total is visible. List each purchased product line once with a plain, readable product name (expand abbreviations like "ORG BNNA" to "Organic bananas" when obvious). The name must say what the product is, the way a person would write it on a shopping list: a brand or line name alone is not a name, so "THRESHOLD PILLOW" becomes "Threshold throw pillow", "ELF LIP OIL" becomes "e.l.f. lip oil", "AG CARD" or "AMERICAN GREETINGS" becomes "Greeting card", and "GG 2% MLK GAL" becomes "2% milk, gallon". When a line shows only a brand, use the store, price and neighbouring lines to name the kind of product; keep the brand in front only when it helps, the line's product text exactly as printed in receiptText, the item number printed on that line in itemNumber (for example Target's DPCI like 288-08-0004, or a UPC/SKU; null when the line has none), quantity (count or weight), unit price, line total after any line discount, and isFood: true for food and drink, false for anything else (cleaning supplies, toiletries, makeup, medicine, paper goods, pet supplies, clothing, home goods). Leave out tax, bag fees, deposits, coupons as separate lines, subtotal/total rows, and payment lines. Use null for any field that is absent or unreadable. Ignore payment card numbers, loyalty IDs, cashier names, addresses, phone numbers, and all other personal details. The photo is used for extraction only.`,
             },
             {
               inlineData: {
@@ -390,7 +390,7 @@ export const scanReceiptPhoto = route(async (req, res): Promise<void> => {
           ],
         },
       ],
-      config: { responseMimeType: "application/json", ...PHOTO_THINKING },
+      config: { responseMimeType: "application/json", ...RECEIPT_THINKING },
     }, PHOTO_READ);
 
     const raw = extractJson(response.text ?? "{}");

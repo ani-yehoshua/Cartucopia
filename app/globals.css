@@ -121,6 +121,8 @@ button:active { transform:scale(.975); }
 /* Full-screen steps and sheets end where the visible screen does (see lib/viewport.ts). */
 /* --keyboard-inset is set only in the App Store app, when the keyboard covers part of the view. */
 .fit-visible { position:fixed; left:0; right:0; top:var(--app-top,0px); height:calc(var(--app-height,100dvh) - var(--keyboard-inset,0px)); }
+/* Room to scroll a field near the bottom of a page up above the keyboard. */
+body { padding-bottom: var(--keyboard-inset,0px); }
 .fit-visible-max { max-height:calc((var(--app-height,100dvh) - var(--keyboard-inset,0px)) * .92); }
 .sheet-rise { animation:sheet-rise .32s cubic-bezier(.2,.8,.25,1) both; }
 @keyframes sheet-rise { from { transform:translateY(40px); opacity:0; } to { transform:translateY(0); opacity:1; } }
@@ -138,3 +140,7 @@ button:active { transform:scale(.975); }
 .flip-card.is-flipped .flip-inner { transform:rotateY(180deg); }
 .flip-face { -webkit-backface-visibility:hidden; backface-visibility:hidden; }
 .flip-back { position:absolute; inset:0; transform:rotateY(180deg); }
+/* After the turn: the same picture, laid flat, so the back scrolls natively. */
+.flip-card.is-settled .flip-inner { transform:none; transform-style:flat; transition:none; }
+.flip-card.is-settled .flip-back { transform:none; }
+.flip-card.is-settled .flip-face:not(.flip-back) { visibility:hidden; }

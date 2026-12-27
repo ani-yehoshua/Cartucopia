@@ -69,6 +69,13 @@ export const PHOTO_READ = { budgetMs: 105_000, attemptMs: 75_000 };
 /** Reading a photo into JSON needs little reasoning; low thinking answers much sooner. */
 export const PHOTO_THINKING = { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } };
 
+/**
+ * Receipts need more thought than other photos: turning "THRESHOLD" or "AG CARD"
+ * into a product someone recognises takes reasoning, and low thinking just
+ * copied the printed text. Medium still fits well inside PHOTO_READ.
+ */
+export const RECEIPT_THINKING = { thinkingConfig: { thinkingLevel: ThinkingLevel.MEDIUM } };
+
 /** True when Gemini was overloaded, rate-limited or too slow, even after retrying. */
 export function geminiBusy(error: unknown): boolean {
     const status = statusOf(error);

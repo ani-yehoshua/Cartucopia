@@ -228,6 +228,8 @@ export function applyReceipt<P extends FreshnessItem & { isDemo?: boolean }>(
   const newPantry: P[] = [];
   let priceHistory = state.priceHistory;
   let realPrices = 0;
+  // New pantry rows remember the trip they came from, so removing that trip can take them too.
+  const tripId = trip ? trip.id : helpers.newId();
 
   for (const line of lines) {
     const name = line.name.trim();
@@ -247,7 +249,7 @@ export function applyReceipt<P extends FreshnessItem & { isDemo?: boolean }>(
       } else if (line.match.kind === 'new') {
         newPantry.push({
           id: helpers.newId(), name, category: described.category, quantity: quantityLabel, iconKey: described.iconKey,
-          estimatedCost: line.lineTotal, paidPrice: line.lineTotal,
+          estimatedCost: line.lineTotal, paidPrice: line.lineTotal, fromPurchaseId: tripId,
           ...initialFreshness({ name, category: described.category }, review.purchaseDate),
         } as P);
         realPrices += 1;
@@ -287,7 +289,7 @@ export function applyReceipt<P extends FreshnessItem & { isDemo?: boolean }>(
         ...(review.receiptUploadId ? { receiptUploadId: review.receiptUploadId } : {}),
       })
     : [...state.purchases, {
-        id: helpers.newId(),
+        id: tripId,
         purchasedAt: review.purchaseDate,
         items: extraTripItems,
         estimatedTotal: total,

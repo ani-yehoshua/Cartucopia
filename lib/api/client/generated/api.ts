@@ -4113,6 +4113,98 @@ export const useRequestReceiptPhotoUpload = <
   );
 };
 
+export const getDeleteReceiptUploadUrl = (uploadId: string) => {
+  return `/api/receipts/uploads/${uploadId}`;
+};
+
+/**
+ * @summary Delete a kept receipt copy (when its trip is removed)
+ */
+export const deleteReceiptUpload = async (
+  uploadId: string,
+  options?: Parameters<typeof customFetch>[1],
+): Promise<void> => {
+  return customFetch<void>(getDeleteReceiptUploadUrl(uploadId), {
+    ...options,
+    method: "DELETE",
+  });
+};
+
+export const getDeleteReceiptUploadMutationKey = () =>
+  ["deleteReceiptUpload"] as const;
+
+export const getDeleteReceiptUploadMutationOptions = <
+  TError = ErrorType<ApiError>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteReceiptUpload>>,
+    TError,
+    DeleteReceiptUploadMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof deleteReceiptUpload>>,
+  TError,
+  DeleteReceiptUploadMutationVariables,
+  TContext
+> => {
+  const mutationKey = getDeleteReceiptUploadMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof deleteReceiptUpload>>,
+    DeleteReceiptUploadMutationVariables
+  > = (props) => {
+    const { uploadId } = props ?? {};
+
+    return deleteReceiptUpload(uploadId, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type DeleteReceiptUploadMutationResult = NonNullable<
+  Awaited<ReturnType<typeof deleteReceiptUpload>>
+>;
+
+export type DeleteReceiptUploadMutationError = ErrorType<ApiError>;
+export type DeleteReceiptUploadMutationVariables = { uploadId: string };
+
+/** @summary Delete a kept receipt copy (when its trip is removed) */
+export const useDeleteReceiptUpload = <
+  TError = ErrorType<ApiError>,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof deleteReceiptUpload>>,
+      TError,
+      DeleteReceiptUploadMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof deleteReceiptUpload>>,
+  TError,
+  DeleteReceiptUploadMutationVariables,
+  TContext
+> => {
+  return useMutation(
+    getDeleteReceiptUploadMutationOptions(options),
+    queryClient,
+  );
+};
+
 export const getGetReceiptPhotoUrl = (uploadId: string) => {
   return `/api/receipts/uploads/${uploadId}/photo`;
 };

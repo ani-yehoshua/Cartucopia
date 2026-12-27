@@ -129,3 +129,16 @@ test('a line the scan marked as not food goes on the Household shelf without a f
   assert.equal(added?.category, 'Household');
   assert.equal(added?.freshUntil ?? null, null);
 });
+
+test('pantry rows a receipt adds remember their trip, so removing the trip can take them too', () => {
+  const [line] = suggestMatches([
+    { id: 'l1', name: 'Lemons', quantity: 3, unitPrice: 0.5, lineTotal: 1.5 },
+  ], [], [], isFood);
+  const { state } = applyReceipt(
+    { pantry: [] as ReturnType<typeof shelf>[], purchases: [], priceHistory: [] },
+    { store: 'Aldi', purchaseDate: '2026-12-21', total: 1.5, lines: [line], weeklyBudget: 80 },
+    helpers,
+  );
+  const trip = state.purchases.at(-1)!;
+  assert.equal((state.pantry[0] as { fromPurchaseId?: string }).fromPurchaseId, trip.id);
+});

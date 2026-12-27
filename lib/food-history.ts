@@ -22,6 +22,8 @@ export interface FreshnessItem {
   estimatedCost?: number;
   /** What the household actually paid, read from a receipt. */
   paidPrice?: number;
+  /** The receipt trip that added this row, if any. */
+  fromPurchaseId?: string;
   remainingFraction?: number;
   isHalfUsed?: boolean;
   isLeftover?: boolean;
