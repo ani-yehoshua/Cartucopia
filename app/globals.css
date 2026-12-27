@@ -77,9 +77,15 @@ button,input:not(.field),select:not(.field),textarea:not(.field) { font: inherit
 button { cursor:pointer; }
 button:active { transform:scale(.975); }
 .serif { font-family:var(--app-font-serif); }
-.page-enter { animation:page-in .42s cubic-bezier(.2,.75,.25,1) both; }
+/* backwards, not both: a finished page keeps no transform, so fixed overlays inside it cover the screen. */
+.page-enter { animation:page-in .42s cubic-bezier(.2,.75,.25,1) backwards; }
 @keyframes page-in { from { opacity:0; transform:translateY(10px); } to { opacity:1; transform:translateY(0); } }
-.swipe-card { animation:card-arrive .28s cubic-bezier(.2,.8,.25,1) both; }
+/* Swipe cards follow the finger (lib/swipe-card.ts); the arrival animation mustn't hold their transform. */
+.swipe-card { animation:card-arrive .28s cubic-bezier(.2,.8,.25,1) backwards; touch-action:pan-y; -webkit-user-select:none; user-select:none; cursor:grab; }
+.swipe-card.is-dragging { cursor:grabbing; }
+.swipe-stamp { position:absolute; top:18px; z-index:3; padding:5px 12px; border-radius:999px; border:2px solid currentColor; background:rgba(255,248,238,.92); font-size:12px; font-weight:800; letter-spacing:.14em; text-transform:uppercase; pointer-events:none; }
+.swipe-stamp-yes { left:18px; transform:rotate(-9deg); color:#3E6778; opacity:clamp(0, calc(var(--swipe, 0) * 2.2), 1); }
+.swipe-stamp-no { right:18px; transform:rotate(9deg); color:#D87163; opacity:clamp(0, calc(var(--swipe, 0) * -2.2), 1); }
 @keyframes card-arrive { from { opacity:.68; transform:translateY(8px) scale(.98); } to { opacity:1; transform:translateY(0) scale(1); } }
 .recap-slide { animation:recap-in .4s cubic-bezier(.2,.75,.25,1) both; }
 @keyframes recap-in { from { opacity:.45; transform:translateY(12px) scale(.985); } to { opacity:1; transform:translateY(0) scale(1); } }
