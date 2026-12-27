@@ -128,7 +128,7 @@ function Button({
       disabled={disabled}
       data-testid={testId}
       className={cx(
-        "inline-flex min-h-10 items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold transition duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50",
+        "inline-flex min-h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full px-4 text-sm font-semibold transition duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50",
         kind === "primary" && "bg-primary text-primary-foreground hover:bg-primary/90",
         kind === "outline" && "border border-border bg-card text-foreground hover:bg-muted",
         kind === "quiet" && "text-muted-foreground hover:bg-muted",

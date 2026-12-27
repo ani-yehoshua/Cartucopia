@@ -1304,6 +1304,10 @@ components:
         mimeType:
           type: string
           enum: [image/jpeg, image/png, image/webp]
+        scene:
+          type: string
+          enum: [haul, shelves]
+          description: "haul: groceries just bought, laid out together (the default). shelves: an open fridge, freezer, cupboard or pantry shelf, to log what's already at home."
       required: [imageData, mimeType]
     DetectedGroceryItem:
       type: object
@@ -1467,6 +1471,9 @@ components:
           type: string
           maxLength: 24
           description: The item number printed on the line, such as Target's DPCI (e.g. "288-08-0004"), when there is one.
+        isFood:
+          type: boolean
+          description: False for things that aren't food or drink (cleaning supplies, toiletries, makeup, paper goods, home goods), which go on the Household shelf with no freshness tracking.
       required: [name, quantity, unitPrice, lineTotal]
     RecipePhotoExtraction:
       type: object

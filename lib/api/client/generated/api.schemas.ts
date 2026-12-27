@@ -18,10 +18,23 @@ export const PantryPhotoInputMimeType = {
   "image/webp": "image/webp",
 } as const;
 
+/**
+ * haul: groceries just bought, laid out together (the default). shelves: an open fridge, freezer, cupboard or pantry shelf, to log what's already at home.
+ */
+export type PantryPhotoInputScene =
+  (typeof PantryPhotoInputScene)[keyof typeof PantryPhotoInputScene];
+
+export const PantryPhotoInputScene = {
+  haul: "haul",
+  shelves: "shelves",
+} as const;
+
 export interface PantryPhotoInput {
   /** Base64-encoded image data without a data URL prefix */
   imageData: string;
   mimeType: PantryPhotoInputMimeType;
+  /** haul: groceries just bought, laid out together (the default). shelves: an open fridge, freezer, cupboard or pantry shelf, to log what's already at home. */
+  scene?: PantryPhotoInputScene;
 }
 
 export interface DetectedGroceryItem {
@@ -176,6 +189,8 @@ export interface ReceiptLineItem {
    * @maxLength 24
    */
   itemNumber?: string;
+  /** False for things that aren't food or drink (cleaning supplies, toiletries, makeup, paper goods, home goods), which go on the Household shelf with no freshness tracking. */
+  isFood?: boolean;
 }
 
 /**

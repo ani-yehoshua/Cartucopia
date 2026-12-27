@@ -1,5 +1,5 @@
 import "server-only";
-import { GoogleGenAI, type GenerateContentParameters, type GenerateContentResponse } from "@google/genai";
+import { GoogleGenAI, ThinkingLevel, type GenerateContentParameters, type GenerateContentResponse } from "@google/genai";
 
 let client: GoogleGenAI | null = null;
 
@@ -33,20 +33,22 @@ class GeminiTimeout extends Error {
 
 /**
  * generateContent that always gives up in time. Vercel stops a function at
- * 60 seconds (a bare 504 for the app), and under heavy demand Gemini can
- * either hang or answer 503 "high demand". Each try gets at most 30 seconds,
+ * its maxDuration (a bare 504 for the app), and under heavy demand Gemini can
+ * either hang or answer 503 "high demand". Each try gets at most `attemptMs`,
  * busy answers are retried after a short pause while time remains, and the
  * whole call ends by `budgetMs` so the route can still send a friendly reply.
+ * Photo reads use PHOTO_READ: a long receipt can take well over 30 seconds to
+ * write out, so one try gets most of the time instead of being cut short.
  */
 export async function generateContent(
     params: GenerateContentParameters,
-    { budgetMs = 48_000 }: { budgetMs?: number } = {},
+    { budgetMs = 48_000, attemptMs = 30_000 }: { budgetMs?: number; attemptMs?: number } = {},
 ): Promise<GenerateContentResponse> {
     const deadline = Date.now() + budgetMs;
     for (let attempt = 0; ; attempt++) {
         const remaining = deadline - Date.now();
         const timeout = new AbortController();
-        const timer = setTimeout(() => timeout.abort(), Math.min(30_000, remaining));
+        const timer = setTimeout(() => timeout.abort(), Math.min(attemptMs, remaining));
         try {
             return await gemini().models.generateContent({ ...params, config: { ...params.config, abortSignal: timeout.signal } });
         } catch (error) {
@@ -60,6 +62,12 @@ export async function generateContent(
         }
     }
 }
+
+/** Time limits for reading a photo; the scan routes allow 120 seconds (maxDuration). */
+export const PHOTO_READ = { budgetMs: 105_000, attemptMs: 75_000 };
+
+/** Reading a photo into JSON needs little reasoning; low thinking answers much sooner. */
+export const PHOTO_THINKING = { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } };
 
 /** True when Gemini was overloaded, rate-limited or too slow, even after retrying. */
 export function geminiBusy(error: unknown): boolean {

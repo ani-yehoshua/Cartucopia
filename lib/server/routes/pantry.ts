@@ -1,6 +1,6 @@
 import "server-only";
 import { route } from "@/lib/server/http";
-import { generateContent, GEMINI_BUSY_MESSAGE, GEMINI_TEXT_MODEL, GEMINI_VISION_MODEL, geminiBusy } from "@/lib/server/gemini";
+import { generateContent, GEMINI_BUSY_MESSAGE, PHOTO_READ, PHOTO_THINKING, GEMINI_TEXT_MODEL, GEMINI_VISION_MODEL, geminiBusy } from "@/lib/server/gemini";
 import {
   ScanPantryPhotoBody,
   ScanPantryPhotoResponse,
@@ -80,7 +80,9 @@ export const scanPantryPhoto = route(async (req, res): Promise<void> => {
           role: "user",
           parts: [
             {
-              text: `Look at this photo of groceries laid out together. Identify distinct, clearly visible food and grocery items. Return only a JSON array, with up to 30 objects of this exact shape: {"name":"Bananas","emoji":"🍌","category":"Produce","quantity":"1 bunch","confidence":0.94}. Use a short common name, one food emoji for the recognition result, a simple category, a cautious quantity estimate, and confidence from 0 to 1. Do not invent items that are not visibly present. If the image contains no recognizable groceries, return [].`,
+              text: `${parsed.data.scene === "shelves"
+                ? "Look at this photo of an open fridge, freezer, cupboard or pantry shelf. Identify the distinct food and drink items you can clearly see or read on labels, including ones partly hidden behind others when you're confident. Count each kind once, with a cautious quantity (for example \"about 6\" eggs or \"1 jar\"). Skip containers you can't identify."
+                : "Look at this photo of groceries laid out together. Identify distinct, clearly visible food and grocery items."} Return only a JSON array, with up to 30 objects of this exact shape: {"name":"Bananas","emoji":"🍌","category":"Produce","quantity":"1 bunch","confidence":0.94}. Use a short common name, one food emoji for the recognition result, a simple category, a cautious quantity estimate, and confidence from 0 to 1. Do not invent items that are not visibly present. If the image contains no recognizable groceries, return [].`,
             },
             {
               inlineData: {
@@ -91,8 +93,8 @@ export const scanPantryPhoto = route(async (req, res): Promise<void> => {
           ],
         },
       ],
-      config: { responseMimeType: "application/json" },
-    });
+      config: { responseMimeType: "application/json", ...PHOTO_THINKING },
+    }, PHOTO_READ);
 
     const items = ScanPantryPhotoResponse.parse(extractJson(response.text ?? "[]"));
     res.json(items.slice(0, 30));
@@ -286,8 +288,8 @@ export const extractRecipePhoto = route(async (req, res): Promise<void> => {
           ],
         },
       ],
-      config: { responseMimeType: "application/json" },
-    });
+      config: { responseMimeType: "application/json", ...PHOTO_THINKING },
+    }, PHOTO_READ);
 
     const raw = extractJson(response.text ?? "{}");
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
@@ -377,7 +379,7 @@ export const scanReceiptPhoto = route(async (req, res): Promise<void> => {
           role: "user",
           parts: [
             {
-              text: `Read this grocery receipt and return only one JSON object with this exact shape: {"store":"Trader Joe's","purchaseDate":"2026-12-14","subtotal":39.80,"total":42.37,"items":[{"name":"Baby spinach","receiptText":"BABY SPINACH","itemNumber":"288-08-0213","quantity":1,"unitPrice":2.99,"lineTotal":2.99},{"name":"Organic bananas","receiptText":"ORG BNNA","itemNumber":null,"quantity":2.1,"unitPrice":0.29,"lineTotal":0.61}]}. Use an ISO calendar date (YYYY-MM-DD). Use a numeric total that includes tax only when the receipt's final total is clearly labeled, and do not add up line items when no final total is visible. List each purchased product line once with a plain, readable product name (expand abbreviations like "ORG BNNA" to "Organic bananas" when obvious), the line's product text exactly as printed in receiptText, the item number printed on that line in itemNumber (for example Target's DPCI like 288-08-0004, or a UPC/SKU; null when the line has none), quantity (count or weight), unit price, and line total after any line discount. Leave out tax, bag fees, deposits, coupons as separate lines, subtotal/total rows, and payment lines. Use null for any field that is absent or unreadable. Ignore payment card numbers, loyalty IDs, cashier names, addresses, phone numbers, and all other personal details. The photo is used for extraction only.`,
+              text: `Read this grocery receipt and return only one JSON object with this exact shape: {"store":"Trader Joe's","purchaseDate":"2026-12-14","subtotal":39.80,"total":42.37,"items":[{"name":"Baby spinach","receiptText":"BABY SPINACH","itemNumber":"288-08-0213","quantity":1,"unitPrice":2.99,"lineTotal":2.99,"isFood":true},{"name":"Organic bananas","receiptText":"ORG BNNA","itemNumber":null,"quantity":2.1,"unitPrice":0.29,"lineTotal":0.61,"isFood":true},{"name":"Paper towels","receiptText":"UP&UP PPR TWL","itemNumber":"012-34-5678","quantity":1,"unitPrice":5.49,"lineTotal":5.49,"isFood":false}]}. Use an ISO calendar date (YYYY-MM-DD). Use a numeric total that includes tax only when the receipt's final total is clearly labeled, and do not add up line items when no final total is visible. List each purchased product line once with a plain, readable product name (expand abbreviations like "ORG BNNA" to "Organic bananas" when obvious), the line's product text exactly as printed in receiptText, the item number printed on that line in itemNumber (for example Target's DPCI like 288-08-0004, or a UPC/SKU; null when the line has none), quantity (count or weight), unit price, line total after any line discount, and isFood: true for food and drink, false for anything else (cleaning supplies, toiletries, makeup, medicine, paper goods, pet supplies, clothing, home goods). Leave out tax, bag fees, deposits, coupons as separate lines, subtotal/total rows, and payment lines. Use null for any field that is absent or unreadable. Ignore payment card numbers, loyalty IDs, cashier names, addresses, phone numbers, and all other personal details. The photo is used for extraction only.`,
             },
             {
               inlineData: {
@@ -388,8 +390,8 @@ export const scanReceiptPhoto = route(async (req, res): Promise<void> => {
           ],
         },
       ],
-      config: { responseMimeType: "application/json" },
-    });
+      config: { responseMimeType: "application/json", ...PHOTO_THINKING },
+    }, PHOTO_READ);
 
     const raw = extractJson(response.text ?? "{}");
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
@@ -451,6 +453,7 @@ export const scanReceiptPhoto = route(async (req, res): Promise<void> => {
           : "";
         return [{
           name, quantity, unitPrice, lineTotal,
+          ...(typeof line.isFood === "boolean" ? { isFood: line.isFood } : {}),
           ...(receiptText ? { receiptText } : {}),
           ...(/\d{4}/.test(itemNumber.replace(/-/g, "")) ? { itemNumber } : {}),
         }];

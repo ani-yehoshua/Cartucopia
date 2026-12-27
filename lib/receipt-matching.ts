@@ -14,6 +14,8 @@ export interface ReceiptLine {
   itemNumber?: string;
   /** The name the scan or an earlier fix suggested, so a rename can be remembered. */
   suggestedName?: string;
+  /** False for things that aren't food (soap, makeup, paper towels): they go on the Household shelf. */
+  isFood?: boolean;
 }
 
 /**
@@ -130,7 +132,9 @@ export function likelyTripFor(purchases: PurchaseEvent[], receiptDate: string): 
 /**
  * Suggests a match for every line. Trip items win over pantry items (that's the
  * estimate being replaced), each target is used at most once, and anything
- * below the threshold becomes a new pantry item (food) or price-only (household).
+ * below the threshold becomes a new pantry item. When the scan didn't say whether a
+ * line is food, a name that doesn't look like food is only priced; a line the scan
+ * marked as not food goes onto the Household shelf.
  */
 export function suggestMatches(
   lines: Omit<ReceiptLine, 'match'>[],
@@ -155,7 +159,7 @@ export function suggestMatches(
   }
   return lines.map((line, index) => ({
     ...line,
-    match: assigned.get(index) ?? (isFood(line.name) ? { kind: 'new' } : { kind: 'price-only' }),
+    match: assigned.get(index) ?? (line.isFood !== undefined || isFood(line.name) ? { kind: 'new' } : { kind: 'price-only' }),
   }));
 }
 
@@ -227,7 +231,8 @@ export function applyReceipt<P extends FreshnessItem & { isDemo?: boolean }>(
 
   for (const line of lines) {
     const name = line.name.trim();
-    const described = helpers.describe(name);
+    const guessed = helpers.describe(name);
+    const described = line.isFood === false ? { ...guessed, category: 'Household' as PantryCategory } : guessed;
     const quantityLabel = Number.isInteger(line.quantity) ? String(line.quantity) : `${line.quantity}`;
     let historyName = name;
     if (line.match.kind === 'trip-item' && trip?.items.some(item => item.id === (line.match as { id: string }).id)) {

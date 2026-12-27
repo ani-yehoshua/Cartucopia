@@ -2,7 +2,7 @@
 
 import { webOrigin } from '@/lib/platform';
 import { MealPhotoField, mealPhotoSrc } from '@/components/meal-photo-field';
-import { type FormEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type FormEvent, type MouseEvent as ReactMouseEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { ErrorBoundary } from '@/components/error-boundary';
 import NotFound from '@/components/kitchen/not-found';
@@ -66,7 +66,7 @@ import { learnReceiptNames, type ReceiptNameEntry } from '@/lib/receipt-names';
 import { acceptDecision, isLoggableSwap, swapToCheaper } from '@/lib/grocery-swaps';
 import type { MealSuggestion } from '@/lib/api/client';
 import {
-  Apple, ArrowDown, ClipboardList, Link2, ArrowLeft, ArrowRight, Camera, Carrot, Check, CheckCircle2, CircleAlert,
+  Apple, Refrigerator, RotateCcw, ArrowDown, ClipboardList, Link2, ArrowLeft, ArrowRight, Camera, Carrot, Check, CheckCircle2, CircleAlert,
   CalendarDays, ChefHat, ChevronDown, CircleDollarSign, Clock3, Coffee, Egg, Fish,
   Copy, Heart, Home, Leaf, ListChecks, LogOut, Mail, Milk, Pencil, Plus, Search, ShoppingBasket,
   ShoppingCart, Soup, Sparkles, Trash2, Upload, UserRound, UsersRound, Wheat, X, RotateCw, ReceiptText
@@ -553,13 +553,13 @@ function HouseholdBar({
       </div>
     </div>
     {inviteOpen && <form onSubmit={event => { event.preventDefault(); if (emailLooksRight) onCreateInvite(inviteEmail.trim()); }} className="mt-3 grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto_auto]" data-testid="form-household-invite">
-      <label className="min-w-0"><span className="text-[10px] font-bold text-foreground">Their email</span><input type="email" inputMode="email" autoComplete="off" value={inviteEmail} onChange={event => setInviteEmail(event.target.value)} placeholder="partner@example.com" className="field mt-1 h-9 text-[12px]" data-testid="input-household-invite-email"/></label>
+      <label className="min-w-0"><span className="text-[10px] font-bold text-foreground">Their email</span><input type="email" inputMode="email" autoComplete="off" value={inviteEmail} onChange={event => setInviteEmail(event.target.value)} placeholder="partner@example.com" className="field mt-1 h-9" data-testid="input-household-invite-email"/></label>
       <button type="submit" disabled={invitePending || !emailLooksRight} className="inline-flex h-9 items-center justify-center gap-1.5 self-end rounded-full bg-primary px-3.5 text-[11px] font-semibold text-foreground disabled:opacity-55" data-testid="button-email-household-invite"><Mail size={13}/>{invitePending ? 'Sending…' : 'Email the invite'}</button>
       <button type="button" onClick={() => onCreateInvite()} disabled={invitePending} className="inline-flex h-9 items-center justify-center gap-1.5 self-end rounded-full border border-border bg-card px-3.5 text-[11px] font-semibold text-muted-foreground disabled:opacity-55" data-testid="button-link-household-invite"><Link2 size={13}/>Just a link</button>
     </form>}
     {inviteNotice && <p role="status" className="mt-2 text-[11px] font-semibold text-success" data-testid="status-household-invite-email">{inviteNotice}</p>}
     {inviteUrl && <div className="mt-3 grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
-      <div className="min-w-0"><label htmlFor="household-invite-link" className="text-[10px] font-bold text-foreground">Single-use invite · expires {new Date(inviteExpiresAt).toLocaleDateString()}</label><input id="household-invite-link" value={inviteUrl} readOnly className="field mt-1 h-9 text-[10px]" data-testid="input-household-invite-link"/></div>
+      <div className="min-w-0"><label htmlFor="household-invite-link" className="text-[10px] font-bold text-foreground">Single-use invite · expires {new Date(inviteExpiresAt).toLocaleDateString()}</label><input id="household-invite-link" value={inviteUrl} readOnly className="field mt-1 h-9" data-testid="input-household-invite-link"/></div>
       <button onClick={onCopyInvite} className="inline-flex h-9 items-center justify-center gap-1.5 self-end rounded-full border border-border bg-card px-3.5 text-[11px] font-semibold text-muted-foreground hover:bg-sunset-sun-soft" data-testid="button-copy-household-invite"><Copy size={13}/>{copiedInvite?'Copied':'Copy link'}</button>
     </div>}
     {inviteError && <p role="alert" className="mt-2 text-[11px] font-semibold text-destructive" data-testid="status-household-invite-error">{inviteError}</p>}
@@ -787,6 +787,9 @@ function PantryPage({ data, setData, onTryDemo, onScanReceipt }: {
   const [tossCost, setTossCost] = useState('');
   const [filter, setFilter] = useState('All'); const [search, setSearch] = useState('');
   const [scanError, setScanError] = useState('');
+  // 'shelves': a photo of the fridge or cupboard, so what's found was already at home and its age is unknown.
+  const [scanScene, setScanScene] = useState<'haul' | 'shelves'>('haul');
+  const [detectedScene, setDetectedScene] = useState<'haul' | 'shelves'>('haul');
   const [tonightMeals, setTonightMeals] = useState<Meal[]>([]);
   const [tonightError, setTonightError] = useState('');
   const freshnessDateInvalid=Boolean(freshnessAddedAt&&freshnessUntil&&freshnessUntil<freshnessAddedAt);
@@ -820,7 +823,7 @@ function PantryPage({ data, setData, onTryDemo, onScanReceipt }: {
   };
   const categories: Category[] = ['Produce', 'Dairy', 'Pantry', 'Protein', 'Bakery', 'Household', 'Other'];
   const grouped = categories.map(c => ({ name: c, items: data.pantry.filter(x => x.category === c && (filter === 'All' || filter === c) && x.name.toLowerCase().includes(search.toLowerCase())) })).filter(g => g.items.length);
-  const onPhoto = async (file?: File) => {
+  const onPhoto = async (file?: File, scene: 'haul' | 'shelves' = 'haul') => {
     if (!file) return;
     setScanError('');
     const allowed = ['image/jpeg', 'image/png', 'image/webp'];
@@ -845,8 +848,8 @@ function PantryPage({ data, setData, onTryDemo, onScanReceipt }: {
       const reader = new FileReader();
       reader.onload = () => {
         const imageData = String(reader.result).split(',')[1] ?? '';
-        scan.mutate({ data: { imageData, mimeType: 'image/jpeg' } }, {
-          onSuccess: results => setDetected(results.map(item => ({ name: item.name, category: item.category, quantity: item.quantity, confidence: item.confidence }))),
+        scan.mutate({ data: { imageData, mimeType: 'image/jpeg', scene } }, {
+          onSuccess: results => { setDetectedScene(scene); if (!results.length) setScanError(scene === 'shelves' ? 'We couldn’t make out any food in that photo. Try with the door wide open and the light on.' : 'We couldn’t spot any groceries in that photo. Try a brighter, closer picture.'); setDetected(results.map(item => ({ name: item.name, category: item.category, quantity: item.quantity, confidence: item.confidence }))); },
           onError: () => setScanError('We couldn’t read that photo just now. Try another one, or add items by hand.')
         });
       };
@@ -863,11 +866,11 @@ function PantryPage({ data, setData, onTryDemo, onScanReceipt }: {
       category: categoryGuess(item.name),
       quantity: item.quantity || '1',
       iconKey: iconKeyFor(item.name),
-      ...initialFreshness({ name: item.name, category: categoryGuess(item.name) }),
+      ...(detectedScene === 'shelves' ? {} : initialFreshness({ name: item.name, category: categoryGuess(item.name) })),
     };
     setData({ ...data, pantry: [...data.pantry, next] });
     setDetected(detected.filter(x => x !== item));
-    setReceiptNudge(true);
+    if (detectedScene === 'haul') setReceiptNudge(true);
   };
   const openAdd = () => { setItemForm(null); setItemOpen(true); setName(''); setQuantity('1'); setCategory('Produce'); setEstimatedCost(''); };
   const saveItem = () => {
@@ -983,9 +986,10 @@ function PantryPage({ data, setData, onTryDemo, onScanReceipt }: {
       <div className="absolute -right-3 -top-8 h-40 w-40 rounded-full border-[24px] border-secondary/70 md:right-[20%] md:h-56 md:w-56" />
       <div className="relative flex flex-col gap-5 sm:flex-row sm:items-center">
         <div className="grid h-[62px] w-[62px] shrink-0 place-items-center rounded-[20px] bg-card/80 text-primary"><Camera size={27} strokeWidth={1.7} /></div>
-        <div className="flex-1"><p className="serif text-[22px]">Just got back from the market?</p><p className="mt-1 text-[13px] text-muted-foreground">One quick photo, and we’ll help sort your groceries into the pantry.</p>{scanError && <p role="alert" className="mt-2 text-xs font-medium text-destructive">{scanError}</p>}</div>
-        <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" capture="environment" className="hidden" onChange={e => { void onPhoto(e.target.files?.[0]); e.currentTarget.value = ''; }} data-testid="input-pantry-photo" />
-        <button disabled={scan.isPending} onClick={() => fileRef.current?.click()} data-testid="button-scan-pantry" className="bouncy flex h-11 shrink-0 items-center justify-center gap-2 rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground disabled:opacity-60">{scan.isPending ? <><span className="h-4 w-4 animate-pulse rounded-full bg-secondary" /> Looking closely…</> : <><Upload size={16} /> Scan a photo</>}</button>
+        <div className="flex-1"><p className="serif text-[22px]">Just got back from the market?</p><p className="mt-1 text-[13px] text-muted-foreground">One quick photo, and we’ll help sort your groceries into the pantry. Starting out? Open the fridge or a cupboard and snap what’s already there.</p>{scanError && <p role="alert" className="mt-2 text-xs font-medium text-destructive">{scanError}</p>}</div>
+        <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" capture="environment" className="hidden" onChange={e => { void onPhoto(e.target.files?.[0], scanScene); e.currentTarget.value = ''; }} data-testid="input-pantry-photo" />
+        <button disabled={scan.isPending} onClick={() => { setScanScene('haul'); fileRef.current?.click(); }} data-testid="button-scan-pantry" className="bouncy flex h-11 shrink-0 items-center justify-center gap-2 rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground disabled:opacity-60">{scan.isPending && scanScene === 'haul' ? <><span className="h-4 w-4 animate-pulse rounded-full bg-secondary" /> Looking closely…</> : <><Upload size={16} /> Scan a photo</>}</button>
+        <button type="button" disabled={scan.isPending} onClick={() => { setScanScene('shelves'); fileRef.current?.click(); }} data-testid="button-scan-fridge" className="flex h-11 shrink-0 items-center justify-center gap-2 rounded-full border border-primary/30 bg-card px-5 text-sm font-semibold text-primary hover:bg-card/70 disabled:opacity-60">{scan.isPending && scanScene === 'shelves' ? <><span className="h-4 w-4 animate-pulse rounded-full bg-secondary" /> Peeking inside…</> : <><Refrigerator size={16} /> Scan your fridge</>}</button>
         <button type="button" onClick={onScanReceipt} data-testid="button-pantry-scan-receipt" className="flex h-11 shrink-0 items-center justify-center gap-2 rounded-full border border-primary/30 bg-card px-5 text-sm font-semibold text-primary hover:bg-card/70"><ReceiptText size={16} /> Snap a receipt</button>
         <button type="button" onClick={() => setListImportOpen(true)} data-testid="button-pantry-paste-list" className="flex h-11 shrink-0 items-center justify-center gap-2 rounded-full border border-primary/30 bg-card px-5 text-sm font-semibold text-primary hover:bg-card/70"><ClipboardList size={16} /> Paste a list</button>
       </div>
@@ -1015,9 +1019,9 @@ function PantryPage({ data, setData, onTryDemo, onScanReceipt }: {
       </div>
     </section>
     {detected.length > 0 && <section className="mb-8 rounded-3xl border border-accent/40 bg-card p-5 soft-shadow">
-      <div className="mb-4 flex items-start justify-between"><div><p className="text-[10px] font-bold uppercase tracking-[.18em] text-primary">A fresh little haul</p><h2 className="serif mt-1 text-2xl">Does this look right?</h2><p className="mt-1 text-sm text-muted-foreground">Review what we spotted, then tuck it into your pantry.</p></div><button aria-label="Dismiss scan results" onClick={() => setDetected([])} className="rounded-full p-2 hover:bg-muted"><X size={18}/></button></div>
+      <div className="mb-4 flex items-start justify-between"><div><p className="text-[10px] font-bold uppercase tracking-[.18em] text-primary">{detectedScene==='shelves'?'Already at home':'A fresh little haul'}</p><h2 className="serif mt-1 text-2xl">Does this look right?</h2><p className="mt-1 text-sm text-muted-foreground">{detectedScene==='shelves'?'Review what we spotted, then add it to your pantry. You can set freshness dates afterwards.':'Review what we spotted, then tuck it into your pantry.'}</p></div><button aria-label="Dismiss scan results" onClick={() => setDetected([])} className="rounded-full p-2 hover:bg-muted"><X size={18}/></button></div>
       <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{detected.map((d,i)=><div key={`${d.name}-${i}`} className="flex items-center gap-3 rounded-2xl bg-background p-3"><div className="grid h-10 w-10 place-items-center rounded-xl bg-secondary/70 text-primary">{iconFor(iconKeyFor(d.name))}</div><div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{d.name}</p><p className="text-xs text-muted-foreground">{d.quantity || '1'} · {Math.round(d.confidence*100)}% sure</p></div><button onClick={()=>addDetected(d)} aria-label={`Add ${d.name}`} className="grid h-8 w-8 place-items-center rounded-full bg-primary text-primary-foreground"><Plus size={16}/></button></div>)}</div>
-       <button onClick={()=>{const additions=detected.map(d=>{const itemCategory=categoryGuess(d.name);return {id:crypto.randomUUID(),name:d.name,category:itemCategory,quantity:d.quantity||'1',iconKey:iconKeyFor(d.name),...initialFreshness({name:d.name,category:itemCategory})};});setData({...data,pantry:[...data.pantry,...additions]});setDetected([]);setReceiptNudge(true);}} className="mt-4 text-sm font-semibold text-primary underline decoration-primary/30 underline-offset-4">Add all {detected.length} items</button>
+       <button onClick={()=>{const additions=detected.map(d=>{const itemCategory=categoryGuess(d.name);return {id:crypto.randomUUID(),name:d.name,category:itemCategory,quantity:d.quantity||'1',iconKey:iconKeyFor(d.name),...(detectedScene==='shelves'?{}:initialFreshness({name:d.name,category:itemCategory}))};});setData({...data,pantry:[...data.pantry,...additions]});setDetected([]);if(detectedScene==='haul')setReceiptNudge(true);}} className="mt-4 text-sm font-semibold text-primary underline decoration-primary/30 underline-offset-4">Add all {detected.length} items</button>
     </section>}
     {receiptNudge && detected.length === 0 && <section className="mb-8 flex items-center gap-3 rounded-[22px] border border-sunset-sun/70 bg-sunset-sun-soft px-4 py-3.5" data-testid="nudge-receipt-after-scan">
       <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-card text-sunset-ocean"><ReceiptText size={19}/></span>
@@ -1032,7 +1036,7 @@ function PantryPage({ data, setData, onTryDemo, onScanReceipt }: {
     <div className="mb-5"><QuickAdd store="" listName="your pantry" placeholder="Add to the pantry: 6 eggs, spinach…" onAdd={text=>{const rows=pantryRowsFrom(text,data.pantry);if(!rows.length)return [];setData(applyListImport(data,'pantry',rows));return rows.map(row=>row.name);}} testId="quick-add-pantry"/></div>
     <div className="scroll-hide mb-5 flex gap-2 overflow-x-auto pb-1">{['All',...categories].map(c=><button key={c} onClick={()=>setFilter(c)} data-testid={`filter-pantry-${c.toLowerCase()}`} className={`whitespace-nowrap rounded-full px-4 py-2 text-xs font-semibold transition ${filter===c?'bg-primary text-primary-foreground':'bg-card text-muted-foreground hover:bg-secondary'}`}>{c}</button>)}</div>
       {grouped.length ? <div className="space-y-7">{grouped.map(group=><section key={group.name} data-testid={`group-pantry-${group.name.toLowerCase()}`}><div className="mb-3 flex items-center gap-3"><h3 className="text-[11px] font-bold uppercase tracking-[.17em] text-muted-foreground">{group.name}</h3><span className="h-px flex-1 bg-border/70"/><span className="text-[11px] text-muted-foreground">{group.items.length}</span></div><div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">{group.items.map((item,index)=>{const freshness=freshnessFor(item);const food=isFoodItem(item);return <article key={item.id} data-testid={`card-pantry-${item.id}`} className={`group relative rounded-[20px] border border-border/70 bg-card p-4 transition duration-200 hover:-translate-y-1 hover:border-primary/30 ${index%4===0?'bg-sunset-sun-soft':index%4===1?'bg-success-soft':index%4===2?'bg-sunset-coral-soft':'bg-card'}`}><div className="mb-4 flex items-start justify-between"><span className="grid h-11 w-11 place-items-center rounded-[15px] bg-card/80 text-primary">{iconFor(item.iconKey,23)}</span><div className="flex gap-1"><button aria-label={`Edit ${item.name}`} onClick={()=>{setItemForm(item);setItemOpen(true);setName(item.name);setQuantity(item.quantity);setCategory(item.category);setEstimatedCost(item.estimatedCost===undefined?'':String(item.estimatedCost));}} className="grid h-7 w-7 place-items-center rounded-full bg-card text-muted-foreground hover:text-primary"><Pencil size={13}/></button>{!food&&<button aria-label={`Remove ${item.name}`} onClick={()=>setData({...data,pantry:data.pantry.filter(x=>x.id!==item.id)})} className="grid h-7 w-7 place-items-center rounded-full bg-card text-muted-foreground hover:text-destructive"><Trash2 size={13}/></button>}</div></div><p className="truncate font-semibold">{item.name}</p><p className="mt-1 text-xs text-muted-foreground">{item.quantity}{item.paidPrice!==undefined&&<span className="ml-1.5 inline-flex items-center gap-0.5 rounded-full bg-sunset-success-soft px-1.5 py-0.5 align-middle text-[9px] font-bold text-sunset-ocean" title="Price from your receipt" data-testid={`badge-real-price-${item.id}`}><Check size={9}/>${item.paidPrice.toFixed(2)} real price</span>}</p><div className="mt-3 flex flex-wrap items-center gap-1.5">{food?<><span className={`rounded-full px-2 py-1 text-[9px] font-semibold ${freshness.status==='past'?'bg-error-soft text-destructive':freshness.status==='soon'?'bg-warning-soft text-warning':'bg-card/75 text-muted-foreground'}`}>{item.isLeftover?'Leftover':item.isHalfUsed?'Half-used':freshness.status==='unknown'?'Age unknown':freshness.status==='past'?'Past estimate':freshness.status==='soon'?`Use in ${freshness.daysRemaining}d`:'Freshness noted'}</span><button onClick={()=>openFreshness(item)} className="rounded-full bg-card/75 px-2 py-1 text-[9px] font-semibold text-primary hover:bg-muted" data-testid={`button-freshness-${item.id}`}>{freshness.status==='unknown'?'Set date':'Edit date'}</button><button onClick={()=>markUsed(item)} className="rounded-full bg-success-soft px-2 py-1 text-[9px] font-semibold text-success hover:bg-success/15" data-testid={`button-used-${item.id}`}>Used it</button><button onClick={()=>openToss(item)} className="rounded-full bg-error-soft px-2 py-1 text-[9px] font-semibold text-destructive hover:bg-error-soft/70" data-testid={`button-tossed-${item.id}`}>Tossed it</button>{!item.isLeftover&&<button onClick={()=>toggleHalfUsed(item)} className="rounded-full bg-warning-soft px-2 py-1 text-[9px] font-semibold text-warning hover:bg-warning-soft/70" data-testid={`button-half-used-${item.id}`}>{item.isHalfUsed?'Undo half-used':'Half-used'}</button>}</>:<span className="rounded-full bg-card/75 px-2 py-1 text-[9px] font-semibold text-muted-foreground">{item.category==='Household'?'Household item':'No freshness tracking'}</span>}</div></article>})}</div></section>)}</div> : <div className="rounded-3xl border border-dashed border-border bg-card/70 px-6 py-12 text-center"><div className="mx-auto mb-3 grid h-12 w-12 place-items-center rounded-2xl bg-secondary text-primary"><ShoppingBasket size={22}/></div><h3 className="serif text-xl">Nothing on this shelf yet</h3><p className="mt-1 text-sm text-muted-foreground">Try another filter, or add your first pantry item.</p><button onClick={openAdd} className="mt-4 rounded-full bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground">Add an item</button></div>}
-      {itemOpen && <Modal title={itemForm?'Tidy up an item':'Add to your pantry'} onClose={()=>{setItemForm(null);setItemOpen(false);setName('');}}><div className="space-y-4"><Field label="What’s it called?"><input autoFocus value={name} onChange={e=>setName(e.target.value)} placeholder="e.g. Crisp green apples" className="field" data-testid="input-item-name"/></Field><div className="grid grid-cols-2 gap-3"><Field label="How much?"><input value={quantity} onChange={e=>setQuantity(e.target.value)} placeholder="1 bunch" className="field" data-testid="input-item-quantity"/></Field><Field label="Shelf"><select value={category} onChange={e=>setCategory(e.target.value as Category)} className="field">{categories.map(c=><option key={c}>{c}</option>)}</select></Field></div><Field label="Estimated value (optional)"><input type="number" min="0" step="0.01" value={estimatedCost} onChange={event=>setEstimatedCost(event.target.value)} placeholder="Helps estimate rescued or wasted food" className="field" data-testid="input-pantry-estimated-cost"/></Field><p className="text-[10px] leading-relaxed text-muted-foreground">A rough item value makes waste and savings totals more useful. It’s okay to leave it blank.</p><button onClick={saveItem} data-testid="button-save-pantry-item" className="w-full rounded-full bg-primary py-3 font-semibold text-primary-foreground">{itemForm?'Save changes':'Add to pantry'}</button></div></Modal>}
+      {itemOpen && <Modal title={itemForm?'Tidy up an item':'Add to your pantry'} onClose={()=>{setItemForm(null);setItemOpen(false);setName('');}}><div className="space-y-4"><Field label="What’s it called?"><input autoFocus value={name} onChange={e=>setName(e.target.value)} placeholder="e.g. Crisp green apples" className="field" data-testid="input-item-name"/></Field><div className="grid grid-cols-2 gap-3"><Field label="How much?"><input value={quantity} onChange={e=>setQuantity(e.target.value)} placeholder="1 bunch" className="field" data-testid="input-item-quantity"/></Field><Field label="Shelf"><select value={category} onChange={e=>setCategory(e.target.value as Category)} className="field">{categories.map(c=><option key={c}>{c}</option>)}</select></Field></div><Field label="Estimated value (optional)"><input type="number" min="0" step="0.01" value={estimatedCost} onChange={event=>setEstimatedCost(event.target.value)} placeholder="Helps estimate rescued or wasted food" className="field" data-testid="input-pantry-estimated-cost"/></Field><p className="text-[10px] leading-relaxed text-muted-foreground">A rough item value makes waste and savings totals more useful. It’s okay to leave it blank.</p><button onClick={saveItem} data-testid="button-save-pantry-item" className="w-full rounded-full bg-primary py-3 font-semibold text-primary-foreground">{itemForm?'Save changes':'Add to pantry'}</button>{itemForm&&<button type="button" onClick={()=>{const removed=itemForm;setData({...data,pantry:data.pantry.filter(x=>x.id!==removed.id)});setItemForm(null);setItemOpen(false);setName('');}} data-testid="button-remove-pantry-item" className="flex w-full items-center justify-center gap-2 rounded-full border border-border py-3 text-sm font-semibold text-muted-foreground hover:border-destructive/40 hover:text-destructive"><Trash2 size={15}/>Remove from the pantry</button>}{itemForm&&<p className="-mt-2 text-center text-[10px] leading-relaxed text-muted-foreground">Removing doesn’t count as used or tossed. Ate it or binned it? Use those buttons on its card instead.</p>}</div></Modal>}
       {leftoverOpen && <Modal title="Save a leftover" onClose={()=>setLeftoverOpen(false)}><div className="space-y-4"><p className="text-xs leading-relaxed text-muted-foreground">Give the extra portion a name so meal ideas can help you use it up.</p><Field label="What’s left?"><input autoFocus value={leftoverName} onChange={event=>setLeftoverName(event.target.value)} placeholder="e.g. Tuesday’s tomato soup" className="field" data-testid="input-leftover-name"/></Field><Field label="How much is left?"><input value={leftoverQuantity} onChange={event=>setLeftoverQuantity(event.target.value)} placeholder="1 container" className="field" data-testid="input-leftover-quantity"/></Field><Field label="Use-by reminder (optional)"><input type="date" min={localDateKey()} value={leftoverUseBy} onChange={event=>setLeftoverUseBy(event.target.value)} className="field" data-testid="input-leftover-use-by"/></Field><Field label="Estimated remaining value (optional)"><input type="number" min="0" step="0.01" value={leftoverCost} onChange={event=>setLeftoverCost(event.target.value)} placeholder="Helps estimate food waste avoided" className="field" data-testid="input-leftover-cost"/></Field><p className="text-[10px] leading-relaxed text-muted-foreground">{leftoverUseBy?'We’ll use your reminder date.':'If you leave the date blank, we’ll use a gentle three-day reminder.'} Dates are approximate, not food-safety advice.</p><button onClick={saveLeftover} className="w-full rounded-full bg-primary py-3 font-semibold text-primary-foreground" data-testid="button-save-leftover">Add leftover to pantry</button></div></Modal>}
      {freshnessOpen && freshnessItem && <Modal title={`Freshness for ${freshnessItem.name}`} onClose={()=>{setFreshnessOpen(false);setFreshnessItem(null);}}><div className="space-y-4"><p className="text-xs leading-relaxed text-muted-foreground">These are planning reminders only. Use the date on the package and your own judgment for food safety.</p><Field label="When did you bring it home?"><input type="date" value={freshnessAddedAt} onChange={event=>setFreshnessAddedAt(event.target.value)} className="field" data-testid="input-freshness-added"/></Field><Field label="Use-by reminder (optional)"><input type="date" value={freshnessUntil} onChange={event=>setFreshnessUntil(event.target.value)} disabled={!freshnessAddedAt} className="field disabled:opacity-50" data-testid="input-freshness-until"/></Field>{freshnessDateInvalid?<p role="alert" className="text-[11px] font-semibold text-destructive">The reminder date should be the same day or later than the date brought home.</p>:<p className="text-[11px] leading-relaxed text-muted-foreground">{freshnessAddedAt && !freshnessUntil ? 'Leave the second date blank and we’ll make a rough reminder based on the item type.' : 'Choose your own reminder date if you know it.'}</p>}<div className="flex gap-2"><button onClick={()=>{setFreshnessAddedAt('');setFreshnessUntil('');}} className="flex-1 rounded-full border border-border py-3 text-sm font-semibold text-muted-foreground">Clear dates</button><button onClick={saveFreshness} disabled={freshnessDateInvalid} className="flex-1 rounded-full bg-primary py-3 text-sm font-semibold text-primary-foreground disabled:opacity-50" data-testid="button-save-freshness">Save reminder</button></div></div></Modal>}
       {tossItem && <Modal title={`Log ${tossItem.name}`} onClose={()=>setTossItem(null)}><div className="space-y-4"><div className="rounded-2xl bg-warning-soft p-4"><p className="text-sm font-semibold">No judgment. This helps make next week’s plan smarter.</p><p className="mt-1 text-xs text-muted-foreground">We’ll record it as tossed and remove it from the pantry. If you leave the value blank, it still counts as a toss but not in dollar totals.</p></div><Field label="Estimated value that was tossed (optional)"><input type="number" min="0" step="0.01" value={tossCost} onChange={event=>setTossCost(event.target.value)} placeholder="Leave blank if you’re not sure" className="field" data-testid="input-toss-estimated-cost"/></Field><button onClick={confirmToss} className="w-full rounded-full bg-primary py-3 font-semibold text-primary-foreground" data-testid="button-confirm-toss">Save this note</button></div></Modal>}
@@ -1239,8 +1243,25 @@ function MealPhoto({meal}:{meal:Meal}){
   const src=mealPhotoSrc(meal.imageUrl);
   return <img src={src} alt="" loading="lazy" onError={()=>setFailed(true)} className="aspect-[16/10] w-full rounded-[18px] bg-sunset-sun/30 object-cover" data-testid={`img-meal-${meal.id}`}/>;
 }
+/**
+ * A saved meal as a playing card: the photo and name on the front; tap it and it
+ * turns over to the ingredients and directions on the back. Buttons and links on
+ * the card keep doing their own thing.
+ */
 function MealCard({meal,onEdit,onDelete,onAdd,onHide,suggested=false}:{meal:Meal;onEdit?:()=>void;onDelete?:()=>void;onAdd?:()=>void;onHide?:()=>void;suggested?:boolean}){
-  return <article data-testid={`card-meal-${meal.id}`} className={`bouncy group rounded-[24px] border bg-card p-4 transition hover:-translate-y-0.5 hover:shadow-md sm:p-5 ${suggested?'border-primary/35':'border-border/70'}`}>
+  const [flipped,setFlipped]=useState(false);
+  const hasRecipe=meal.ingredients.length>0||Boolean(meal.instructions?.length);
+  const flip=(event:ReactMouseEvent)=>{
+    if(!hasRecipe)return;
+    if((event.target as HTMLElement).closest('button,a,select,input,textarea,label'))return;
+    // Let someone select text on the back without turning the card over.
+    if(window.getSelection()?.toString())return;
+    setFlipped(value=>!value);
+  };
+  const face=`rounded-[24px] border bg-card p-4 sm:p-5 ${suggested?'border-primary/35':'border-border/70'}`;
+  return <article data-testid={`card-meal-${meal.id}`} onClick={flip} className={`flip-card bouncy group rounded-[24px] transition hover:-translate-y-0.5 ${flipped?'is-flipped':''} ${hasRecipe?'cursor-pointer':''}`}>
+    <div className="flip-inner">
+    <div className={`flip-face ${face} transition group-hover:shadow-md`} aria-hidden={flipped} inert={flipped||undefined}>
     <MealPhoto meal={meal}/>
     <div className="mt-3 flex items-start justify-between gap-3">
       <span className="flex flex-wrap gap-1.5"><span className="rounded-full bg-secondary/70 px-3 py-1 text-[10px] font-bold uppercase tracking-[.12em] text-primary">{meal.category}</span>{meal.isStarter&&<span className="rounded-full bg-sunset-ocean/10 px-3 py-1 text-[10px] font-bold uppercase tracking-[.12em] text-sunset-ocean" data-testid={`tag-starter-${meal.id}`}>Starter</span>}</span>
@@ -1258,11 +1279,20 @@ function MealCard({meal,onEdit,onDelete,onAdd,onHide,suggested=false}:{meal:Meal
     <p className="mt-2 line-clamp-2 text-[12px] leading-relaxed text-muted-foreground">{meal.description}</p>
     {meal.sharedBy&&<p className="mt-2 text-[10px] font-semibold text-primary" data-testid={`text-recipe-credit-${meal.id}`}>Shared by {meal.sharedBy.displayName} · @{meal.sharedBy.username}</p>}
     {meal.source&&<RecipeSourceCredit source={meal.source} className="mt-2" testId={`text-recipe-source-${meal.id}`}/>}
-    {meal.ingredients.length>0&&<details className="mt-3 rounded-xl bg-background/80 px-3 py-2 text-[11px] text-muted-foreground" data-testid={`details-meal-ingredients-${meal.id}`}>
-      <summary className="cursor-pointer font-semibold text-primary">{meal.ingredients.length} ingredients</summary>
-      <div className="mt-2 flex flex-wrap gap-1.5">{meal.ingredients.map(item=><span key={item} className="rounded-full bg-card px-2.5 py-1 text-[10px] text-muted-foreground">{item}</span>)}</div>
-    </details>}
-    {meal.instructions && meal.instructions.length > 0 && <details className="mt-2 rounded-xl bg-background/80 px-3 py-2 text-[11px] text-muted-foreground" data-testid={`details-meal-directions-${meal.id}`}><summary className="cursor-pointer font-semibold text-primary">View directions</summary><ol className="mt-2 list-decimal space-y-1 pl-4 leading-relaxed">{meal.instructions.map((step,index)=><li key={`${meal.id}-step-${index}`}>{step}</li>)}</ol></details>}
+    {hasRecipe&&<button type="button" onClick={()=>setFlipped(true)} className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-background/80 px-3 py-1.5 text-[11px] font-semibold text-primary" data-testid={`button-flip-meal-${meal.id}`}><RotateCcw size={12}/>{meal.ingredients.length>0?`${meal.ingredients.length} ingredients`:'The recipe'}{meal.instructions?.length?' · directions':''}</button>}
+    </div>
+    {hasRecipe&&<div className={`flip-face flip-back ${face} flex flex-col overflow-hidden`} aria-hidden={!flipped} inert={!flipped||undefined} data-testid={`card-meal-back-${meal.id}`}>
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0"><p className="text-[10px] font-bold uppercase tracking-[.16em] text-primary">The recipe</p><h3 className="serif mt-1 text-[21px] leading-tight">{meal.name}</h3></div>
+        <button type="button" onClick={()=>setFlipped(false)} aria-label={`Turn ${meal.name} back over`} className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-muted text-muted-foreground" data-testid={`button-unflip-meal-${meal.id}`}><RotateCcw size={14}/></button>
+      </div>
+      <div className="scroll-hide mt-3 min-h-0 flex-1 overflow-y-auto overscroll-contain text-[12px] leading-relaxed text-muted-foreground">
+        {meal.ingredients.length>0&&<section data-testid={`details-meal-ingredients-${meal.id}`}><p className="text-[11px] font-bold text-foreground">{meal.ingredients.length} ingredients</p><ul className="mt-1.5 space-y-1">{meal.ingredients.map(item=><li key={item} className="flex gap-2"><span className="mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full bg-sunset-sun" aria-hidden="true"/>{item}</li>)}</ul></section>}
+        {meal.instructions&&meal.instructions.length>0&&<section className="mt-4" data-testid={`details-meal-directions-${meal.id}`}><p className="text-[11px] font-bold text-foreground">Directions</p><ol className="mt-1.5 list-decimal space-y-1.5 pl-4">{meal.instructions.map((step,index)=><li key={`${meal.id}-step-${index}`}>{step}</li>)}</ol></section>}
+      </div>
+      <p className="mt-2 text-center text-[10px] font-semibold text-muted-foreground">Tap to turn it back over</p>
+    </div>}
+    </div>
   </article>
 }
 
@@ -1284,6 +1314,18 @@ function deckStoresFor(data:AppData){
   const list=householdStores(data.prefs);
   for(const item of data.groceries){const name=storeOf(item,data.prefs);if(!list.some(store=>sameStore(store,name)))list.push(name);}
   return list;
+}
+const STARTER_GROCERY_IDS=new Set(starterGroceries.map(item=>item.id));
+/**
+ * What a store's swipe deck offers: everything the household added or bought
+ * itself, and a starter suggestion only once this week's dinners call for it
+ * or it's on a receipt. An empty kitchen starts with an empty deck.
+ */
+function inGroceryDeck(data:AppData,item:GroceryChoice){
+  if(item.selected)return false;
+  if(!STARTER_GROCERY_IDS.has(item.id))return true;
+  if(receiptPriceFor(data.priceHistory,item.name))return true;
+  return !calculateGroceryNeed(item.name,currentWeekMeals(data.mealPlan),data.pantry.filter(isFoodItem)).noMealUses;
 }
 /** Typed items go straight onto a store's list; anything already on file is reused. */
 function addTypedGroceries(data:AppData,text:string,store:string){
@@ -1307,7 +1349,7 @@ function QuickAdd({store,stores,onAdd,testId,placeholder,listName}:{store:string
   };
   return <form onSubmit={submit} data-testid={testId}>
     <div className="flex items-center gap-2">
-      {stores&&stores.length>1&&<label className="relative shrink-0"><span className="sr-only">Store</span><select value={chosen} onChange={event=>{setTarget(event.target.value);setNote('');}} className="field h-[42px] max-w-[132px] appearance-none bg-card py-0 pr-7 text-[12px] font-semibold" data-testid={`${testId}-store`}>{stores.map(name=><option key={name} value={name}>{name}</option>)}</select><ChevronDown size={14} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground"/></label>}
+      {stores&&stores.length>1&&<label className="relative shrink-0"><span className="sr-only">Store</span><select value={chosen} onChange={event=>{setTarget(event.target.value);setNote('');}} className="field h-[42px] max-w-[132px] appearance-none bg-card py-0 pr-7 font-semibold" data-testid={`${testId}-store`}>{stores.map(name=><option key={name} value={name}>{name}</option>)}</select><ChevronDown size={14} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground"/></label>}
       <input value={text} onChange={event=>{setText(event.target.value);setNote('');}} placeholder={placeholder??`Add to ${chosen}: milk, 2 lb chicken…`} aria-label={listName?`Add something to ${listName}`:`Add something to the ${chosen} list`} enterKeyHint="enter" autoComplete="off" className="field h-[42px] min-w-0 flex-1 bg-card" data-testid={`${testId}-input`}/>
       <button type="submit" disabled={!text.trim()} aria-label={listName?`Add to ${listName}`:`Add to the ${chosen} list`} className="grid h-[42px] w-[42px] shrink-0 place-items-center rounded-full bg-primary text-primary-foreground disabled:opacity-45" data-testid={`${testId}-submit`}><Plus size={17}/></button>
     </div>
@@ -1336,7 +1378,8 @@ function StoresPanel({prefs,onChange}:{prefs:Prefs;onChange:(stores:string[])=>v
     <div className="mb-3 flex items-center gap-2 text-primary"><ShoppingCart size={17}/><span className="text-[10px] font-bold uppercase tracking-[.16em]">Where you shop</span></div>
     <div className="flex flex-wrap gap-1.5" role="group" aria-label="Stores you shop at">{options.map(name=>{const on=stores.some(store=>sameStore(store,name));return <button key={name} type="button" role="checkbox" aria-checked={on} onClick={()=>toggle(name)} className={`inline-flex min-h-9 items-center gap-1 rounded-full border px-3 text-[11px] font-semibold ${on?'border-primary bg-sunset-salmon/20 text-foreground':'border-border bg-background text-muted-foreground'}`} data-testid={`button-shop-store-${name.toLowerCase().replace(/[^a-z0-9]+/g,'-')}`}>{on&&<Check size={12} aria-hidden="true"/>}{name}{on&&sameStore(name,stores[0])&&<span className="ml-0.5 text-[9px] font-bold uppercase tracking-wider text-primary">usual</span>}</button>;})}</div>
     <form onSubmit={add} className="mt-3 flex items-center gap-2"><input value={adding} onChange={event=>setAdding(event.target.value)} maxLength={40} placeholder="Another store, e.g. H-E-B" aria-label="Add another store" className="field h-10 min-w-0 flex-1" data-testid="input-shop-new-store"/><button type="submit" disabled={!adding.trim()} aria-label="Add this store" className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-border bg-background text-primary disabled:opacity-45" data-testid="button-shop-add-store"><Plus size={15}/></button></form>
-    <p className="mt-2 text-[11px] text-muted-foreground">Your first store is the usual stop. Store choice adjusts the estimate; prices are not live.</p>
+    {stores.length>1&&<label className="mt-3 flex items-center justify-between gap-3 text-[11px] font-semibold text-muted-foreground">Usual stop<span className="relative"><select value={stores[0]} onChange={event=>{const name=event.target.value;onChange([name,...stores.filter(store=>!sameStore(store,name))]);}} className="field h-10 max-w-[180px] appearance-none bg-card py-0 pr-8 font-semibold text-foreground" aria-label="Usual store" data-testid="select-shop-usual-store">{stores.map(name=><option key={name} value={name}>{name}</option>)}</select><ChevronDown size={14} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground"/></span></label>}
+    <p className="mt-2 text-[11px] text-muted-foreground">Your usual stop anchors the estimates. Store choice adjusts the estimate; prices are not live.</p>
   </section>;
 }
 
@@ -1348,10 +1391,9 @@ function StoresPanel({prefs,onChange}:{prefs:Prefs;onChange:(stores:string[])=>v
 function GroceryDeck({data,setData,store,onStoreChange,onSeeList}:{data:AppData;setData:(d:AppData)=>void;store:string;onStoreChange:(store:string)=>void;onSeeList:()=>void}){
   const atStore=(g:GroceryChoice)=>sameStore(storeOf(g,data.prefs),store);
   // The cards are fixed when the deck opens, so saying yes doesn't reshuffle what's left.
-  const [deckIds,setDeckIds]=useState(()=>data.groceries.filter(g=>!g.selected&&atStore(g)).map(g=>g.id));
+  const [deckIds,setDeckIds]=useState(()=>data.groceries.filter(g=>inGroceryDeck(data,g)&&atStore(g)).map(g=>g.id));
   const [index,setIndex]=useState(0); const [budgetMode,setBudgetMode]=useState(false);
   const [swipeDirection,setSwipeDirection]=useState<'left'|'right'|null>(null);
-  const [noMealConfirmation,setNoMealConfirmation]=useState<GroceryChoice|null>(null);
   const [duplicateConfirmation,setDuplicateConfirmation]=useState<GroceryChoice|null>(null);
   const swipeStart=useRef<number|null>(null);
   const thisWeek=mondayOf(localDateKey());
@@ -1367,9 +1409,9 @@ function GroceryDeck({data,setData,store,onStoreChange,onSeeList}:{data:AppData;
   const onListHere=data.groceries.filter(g=>g.selected&&atStore(g)).length;
   const pickedCount=data.groceries.filter(g=>g.selected).length;
   const stores=deckStoresFor(data);
-  const leftAt=(name:string)=>data.groceries.filter(g=>!g.selected&&sameStore(storeOf(g,data.prefs),name)).length;
+  const leftAt=(name:string)=>data.groceries.filter(g=>inGroceryDeck(data,g)&&sameStore(storeOf(g,data.prefs),name)).length;
   const nextStore=stores.find(name=>!sameStore(name,store)&&leftAt(name)>0);
-  const skippedHere=data.groceries.filter(g=>!g.selected&&atStore(g)).length;
+  const skippedHere=data.groceries.filter(g=>inGroceryDeck(data,g)&&atStore(g)).length;
   const update=(id:string,patch:Partial<GroceryChoice>)=>setData({...data,groceries:data.groceries.map(g=>g.id===id?{...g,...patch}:g)});
   const commitDecision=(item:GroceryChoice,yes:boolean)=>{
     if(swipeDirection)return;
@@ -1393,7 +1435,6 @@ function GroceryDeck({data,setData,store,onStoreChange,onSeeList}:{data:AppData;
     if(!item||swipeDirection)return;
     const need=needFor(item);
     if(yes&&need.alreadyInPantry){setDuplicateConfirmation(item);return;}
-    if(yes&&need.noMealUses){setNoMealConfirmation(item);return;}
     commitDecision(item,yes);
   };
   const decide=(yes:boolean)=>requestDecision(current,yes);
@@ -1401,7 +1442,7 @@ function GroceryDeck({data,setData,store,onStoreChange,onSeeList}:{data:AppData;
     if(!current?.cheaperAlternative)return;
     requestDecision(swapToCheaper(current),true);
   };
-  const goAgain=()=>{setDeckIds(data.groceries.filter(g=>!g.selected&&atStore(g)).map(g=>g.id));setIndex(0);};
+  const goAgain=()=>{setDeckIds(data.groceries.filter(g=>inGroceryDeck(data,g)&&atStore(g)).map(g=>g.id));setIndex(0);};
   const many=deck.length>20;
   return <section className="overflow-hidden rounded-[28px] border border-border/70 bg-card soft-shadow" data-testid="panel-grocery-deck">
     <div className="flex gap-1.5 overflow-x-auto border-b border-border/60 px-5 py-3 md:px-7" role="group" aria-label="Choose a store to swipe">{stores.map(name=>{const on=sameStore(name,store);return <button key={name} type="button" aria-pressed={on} onClick={()=>{if(!on)onStoreChange(name);}} className={`shrink-0 rounded-full border px-3 py-1.5 text-[11px] font-semibold ${on?'border-primary bg-primary text-primary-foreground':'border-border bg-background text-muted-foreground'}`} data-testid={`button-deck-store-${name.toLowerCase().replace(/[^a-z0-9]+/g,'-')}`}>{name} · {leftAt(name)}</button>;})}</div>
@@ -1423,7 +1464,6 @@ function GroceryDeck({data,setData,store,onStoreChange,onSeeList}:{data:AppData;
       <div className="mx-auto mt-5 max-w-[440px] text-left"><QuickAdd store={store} onAdd={(text,target)=>{const result=addTypedGroceries(data,text,target);if(result.added.length)setData(result.data);return result.added;}} testId="quick-add-deck"/></div>
       <div className="mt-5 flex flex-wrap justify-center gap-2"><button onClick={onSeeList} className="rounded-full bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground" data-testid="button-deck-review-list">See the list ({pickedCount})</button>{nextStore&&<button onClick={()=>onStoreChange(nextStore)} className="rounded-full border border-border bg-card px-5 py-3 text-sm font-semibold text-primary" data-testid="button-deck-next-store">Next: {nextStore}</button>}{skippedHere>0&&<button onClick={goAgain} className="rounded-full border border-border bg-card px-5 py-3 text-sm font-semibold text-muted-foreground" data-testid="button-deck-again">Go through {store} again</button>}</div>
     </div>}
-    {noMealConfirmation&&<Modal title={`Add ${noMealConfirmation.name}?`} onClose={()=>setNoMealConfirmation(null)}><div className="space-y-4"><div className="rounded-2xl bg-warning-soft p-4"><p className="text-sm font-semibold">Nothing in this week’s dinner plan uses {noMealConfirmation.name} yet.</p><p className="mt-1 text-xs leading-relaxed text-muted-foreground">You can still add it if you’d like it around. Or skip it and keep the list focused on planned meals.</p></div><div className="flex gap-2"><button onClick={()=>{commitDecision(noMealConfirmation,false);setNoMealConfirmation(null);}} className="flex-1 rounded-full border border-border py-3 text-sm font-semibold text-muted-foreground" data-testid="button-skip-unplanned-grocery">Skip for now</button><button onClick={()=>{commitDecision(noMealConfirmation,true);setNoMealConfirmation(null);}} className="flex-1 rounded-full bg-primary py-3 text-sm font-semibold text-primary-foreground" data-testid="button-add-unplanned-grocery">Add anyway</button></div></div></Modal>}
     {duplicateConfirmation&&<Modal title={needFor(duplicateConfirmation).fullyCovered?'Already in your pantry':'Pantry match found'} onClose={()=>setDuplicateConfirmation(null)}><div className="space-y-4"><div className="rounded-2xl bg-success-soft p-4"><p className="text-sm font-semibold">{needFor(duplicateConfirmation).fullyCovered?`You’ve already got enough ${duplicateConfirmation.name} for the meals planned.`:`There’s already ${needFor(duplicateConfirmation).pantryMatches.join(', ')} in your pantry.`}</p><p className="mt-1 text-xs leading-relaxed text-muted-foreground">{needFor(duplicateConfirmation).fullyCovered?'Skipping this duplicate can save a little money and make room for what you need next.':'The planned amount may be different, so you can still add more if the pantry amount will not cover your meals.'}</p></div><div className="flex gap-2"><button onClick={()=>{commitDecision(duplicateConfirmation,false);setDuplicateConfirmation(null);}} className="flex-1 rounded-full border border-border py-3 text-sm font-semibold text-muted-foreground" data-testid="button-skip-duplicate-grocery">{needFor(duplicateConfirmation).fullyCovered?'Skip duplicate':'Skip for now'}</button><button onClick={()=>{commitDecision(duplicateConfirmation,true);setDuplicateConfirmation(null);}} className="flex-1 rounded-full bg-primary py-3 text-sm font-semibold text-primary-foreground" data-testid="button-buy-duplicate-grocery">Add more</button></div></div></Modal>}
   </section>;
 }
@@ -1433,7 +1473,7 @@ function firstDeckStore(data:AppData,requested=''){
   const stores=deckStoresFor(data);
   const named=requested&&stores.find(name=>sameStore(name,requested));
   if(named)return named;
-  return stores.find(name=>data.groceries.some(g=>!g.selected&&sameStore(storeOf(g,data.prefs),name)))??data.prefs.store;
+  return stores.find(name=>data.groceries.some(g=>inGroceryDeck(data,g)&&sameStore(storeOf(g,data.prefs),name)))??data.prefs.store;
 }
 
 /** The Swipe tab's grocery side: the same deck, opening the list on Shop when asked. */
@@ -1558,7 +1598,7 @@ function ShopPage({data,setData,onScanReceipt}:{data:AppData;setData:(d:AppData)
     <span className="grid h-9 w-9 place-items-center rounded-xl bg-secondary/60 text-primary">{iconFor(iconKeyFor(g.name),19)}</span>
     <div className="min-w-0"><p className={`truncate text-sm font-semibold ${g.checked?'line-through':''}`}>{g.name}</p><div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1"><span className="text-[10px] text-muted-foreground">{g.category}</span><label className="text-[10px] text-muted-foreground">at <select value={storeOf(g,data.prefs)} onChange={e=>update(g.id,{store:e.target.value})} className="max-w-[145px] rounded-md bg-background px-1 py-0.5 font-semibold text-primary" aria-label={`Store for ${g.name}`} data-testid={`select-store-${g.id}`}>{storeOptionsFor(data.prefs,storeOf(g,data.prefs)).map(name=><option key={name} value={name}>{name}</option>)}</select></label></div><p className={`mt-1 text-[10px] leading-relaxed ${need.noMealUses?'text-warning':'text-muted-foreground'}`} data-testid={`text-grocery-need-${g.id}`}>{need.noMealUses?need.usageLabel:`${need.quantityLabel} · ${need.usageLabel}`}</p></div>
     <div className="flex items-start gap-0.5"><span className="pt-1.5 text-right text-xs font-semibold" data-testid={`text-grocery-price-${g.id}`}>${costOf(g).toFixed(2)}{receiptPrice(g.name)&&<span className="mt-0.5 flex items-center justify-end gap-0.5 text-[9px] font-bold text-sunset-ocean"><Check size={10}/>based on your receipts</span>}</span><button onClick={()=>removeFromList([g.id],`${g.name} is off the list.`)} aria-label={`Remove ${g.name} from list`} className="-mr-1.5 grid h-8 w-8 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-destructive/10 hover:text-destructive" data-testid={`button-remove-grocery-${g.id}`}><X size={15}/></button></div>
-    {g.cheaperAlternative&&<button onClick={()=>applySwap(g.id)} className="col-start-3 justify-self-start rounded-full bg-warning-soft px-3 py-1.5 text-[10px] font-semibold text-warning hover:bg-warning-soft/70" data-testid={`button-swap-${g.id}`}>Swap for {g.cheaperAlternative} · save ${Math.max(0,costOf(g)-priceFor(g.cheaperPrice??g.priceEstimate*0.75,g.store)).toFixed(2)}</button>}
+    {g.cheaperAlternative&&<button onClick={()=>applySwap(g.id)} className="col-span-full flex w-full items-center justify-center gap-2 rounded-full bg-warning-soft px-4 py-2.5 text-center text-[10px] font-semibold leading-snug text-warning hover:bg-warning-soft/70" data-testid={`button-swap-${g.id}`}><ArrowDown size={14} className="shrink-0"/><span className="text-[13px]">Swap for {g.cheaperAlternative} · save ${Math.max(0,costOf(g)-priceFor(g.cheaperPrice??g.priceEstimate*0.75,g.store)).toFixed(2)}</span></button>}
   </div>;};
   return <div>
     {undo&&<BodyPortal><div role="status" className="fixed inset-x-3 bottom-[calc(88px+env(safe-area-inset-bottom))] z-[55] mx-auto flex max-w-[460px] items-center justify-between gap-3 rounded-2xl border border-border bg-card px-4 py-3 text-[12px] font-semibold shadow-lg md:bottom-6" data-testid="toast-list-undo"><span className="min-w-0">{undo.message}</span><button onClick={undoRemove} className="shrink-0 rounded-full bg-secondary px-3.5 py-1.5 text-[11px] font-bold text-primary" data-testid="button-undo-list">Undo</button></div></BodyPortal>}

@@ -6,9 +6,12 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { PantryPhotoInputMimeType } from "./pantryPhotoInputMimeType.ts";
+import type { PantryPhotoInputScene } from "./pantryPhotoInputScene.ts";
 
 export interface PantryPhotoInput {
   /** Base64-encoded image data without a data URL prefix */
   imageData: string;
   mimeType: PantryPhotoInputMimeType;
+  /** haul: groceries just bought, laid out together (the default). shelves: an open fridge, freezer, cupboard or pantry shelf, to log what's already at home. */
+  scene?: PantryPhotoInputScene;
 }

@@ -114,3 +114,18 @@ test('a receipt with no matching trip becomes one new trip using line totals whe
 });
 
 const round = (value: number) => Math.round(value * 100) / 100;
+
+test('a line the scan marked as not food goes on the Household shelf without a freshness date', () => {
+  const [line] = suggestMatches([
+    { id: 'l1', name: 'e.l.f. Lip Oil', quantity: 1, unitPrice: 8, lineTotal: 8, isFood: false },
+  ], [], [], isFood);
+  assert.deepEqual(line.match, { kind: 'new' });
+  const { state } = applyReceipt(
+    { pantry: [] as ReturnType<typeof shelf>[], purchases: [], priceHistory: [] },
+    { store: 'Target', purchaseDate: '2026-12-21', total: 8, lines: [line], weeklyBudget: 80 },
+    helpers,
+  );
+  const added = state.pantry.find(item => item.name === 'e.l.f. Lip Oil');
+  assert.equal(added?.category, 'Household');
+  assert.equal(added?.freshUntil ?? null, null);
+});

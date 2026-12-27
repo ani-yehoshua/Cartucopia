@@ -8,6 +8,7 @@ import { Camera, Check, ChevronDown, ImagePlus, LoaderCircle, RotateCcw, X } fro
 import { Form } from '@/components/ui/form';
 import { useScrollLock } from '@/lib/viewport';
 import { BodyPortal } from '@/components/body-portal';
+import { useSheetDrag } from '@/lib/sheet-drag';
 import { friendlyApiError } from '@/lib/api-error';
 
 type RecipePhotoImportFlowProps = {
@@ -78,6 +79,7 @@ export function RecipePhotoImportFlow({ onClose, onSave }: RecipePhotoImportFlow
   const incomplete = missingFields.length > 0;
 
   useScrollLock();
+  const sheetRef = useSheetDrag<HTMLElement>(onClose, !extraction.isPending);
   useEffect(() => {
     closeButtonRef.current?.focus();
     const onKeyDown = (event: KeyboardEvent) => {
@@ -200,11 +202,12 @@ export function RecipePhotoImportFlow({ onClose, onSave }: RecipePhotoImportFlow
       }}
     >
       <section
+        ref={sheetRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="recipe-import-title"
         aria-describedby="recipe-import-intro"
-        className="soft-shadow relative max-h-[calc(var(--app-height,100dvh)*.94)] w-full overflow-y-auto rounded-t-[28px] border border-border bg-card p-5 sm:max-w-[690px] sm:rounded-[28px] sm:p-7"
+        className="soft-shadow relative max-h-[calc((var(--app-height,100dvh)-var(--keyboard-inset,0px))*.94)] w-full overflow-y-auto overflow-x-hidden overscroll-contain rounded-t-[28px] border border-border bg-card p-5 sm:max-w-[690px] sm:rounded-[28px] sm:p-7"
         data-testid="dialog-recipe-photo-import"
       >
         <div className="pointer-events-none absolute -right-12 -top-16 h-44 w-44 rounded-full bg-sunset-sun-soft/70" />

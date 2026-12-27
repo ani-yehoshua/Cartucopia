@@ -104,7 +104,7 @@ export function ListImportFlow({
       <button type="button" onClick={() => { void pasteFromClipboard(); }} className="flex min-h-11 w-full items-center justify-center gap-2 rounded-full border border-border bg-sunset-sun-soft text-[13px] font-bold text-sunset-denim" data-testid="button-paste-clipboard"><ClipboardPaste size={16}/> Paste from clipboard</button>
       <label className="block text-[11px] font-bold text-foreground">
         Your list
-        <textarea value={text} onChange={(event) => { setText(event.target.value); setPasteError(''); }} rows={7} className="field mt-1.5 resize-y bg-card font-mono text-[12px]" placeholder={SAMPLE} data-testid="input-list-paste"/>
+        <textarea value={text} onChange={(event) => { setText(event.target.value); setPasteError(''); }} rows={7} className="field mt-1.5 resize-y bg-card font-mono" placeholder={SAMPLE} data-testid="input-list-paste"/>
       </label>
       {pasteError && <p role="alert" className="rounded-xl bg-error-soft px-3 py-2 text-[11px] font-medium text-destructive" data-testid="status-list-paste-error">{pasteError}</p>}
       <button type="button" onClick={readRows} disabled={!text.trim()} className="bouncy flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-primary text-[14px] font-bold text-primary-foreground disabled:opacity-45" data-testid="button-read-list"><ListPlus size={17}/> Tidy it up</button>
@@ -121,7 +121,7 @@ export function ListImportFlow({
           return <li key={row.id} className={`rounded-2xl border p-3 ${existing ? 'border-sunset-ocean/35 bg-sunset-ocean/5' : 'border-border bg-card'}`} data-testid={`row-list-import-${row.id}`}>
             <div className="flex items-center gap-2">
               <input aria-label="Item" value={row.name} onChange={(event) => updateRow(row.id, { name: event.target.value })} className="field min-w-0 flex-1 bg-card py-2 text-[13px] font-semibold" data-testid={`input-list-name-${row.id}`}/>
-              <input aria-label={`Amount for ${row.name}`} value={row.quantity} onChange={(event) => updateRow(row.id, { quantity: event.target.value })} placeholder="Qty" className="field w-[76px] bg-card py-2 text-[12px]" data-testid={`input-list-qty-${row.id}`}/>
+              <input aria-label={`Amount for ${row.name}`} value={row.quantity} onChange={(event) => updateRow(row.id, { quantity: event.target.value })} placeholder="Qty" className="field w-[76px] bg-card py-2" data-testid={`input-list-qty-${row.id}`}/>
               <button type="button" onClick={() => removeRow(row.id)} aria-label={`Remove ${row.name}`} className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-destructive" data-testid={`button-list-remove-${row.id}`}><Trash2 size={14}/></button>
             </div>
             <div className="mt-2 flex flex-wrap items-center gap-2">

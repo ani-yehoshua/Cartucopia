@@ -71,6 +71,7 @@ export * from "./mealSuggestionCategory.ts";
 export * from "./mealSuggestionInput.ts";
 export * from "./pantryPhotoInput.ts";
 export * from "./pantryPhotoInputMimeType.ts";
+export * from "./pantryPhotoInputScene.ts";
 export * from "./placeDinnerMatchInput.ts";
 export * from "./receiptLineItem.ts";
 export * from "./receiptPhotoInput.ts";

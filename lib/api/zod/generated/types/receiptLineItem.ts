@@ -34,4 +34,6 @@ export interface ReceiptLineItem {
    * @maxLength 24
    */
   itemNumber?: string;
+  /** False for things that aren't food or drink (cleaning supplies, toiletries, makeup, paper goods, home goods), which go on the Household shelf with no freshness tracking. */
+  isFood?: boolean;
 }

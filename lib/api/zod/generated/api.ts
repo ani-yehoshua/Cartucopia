@@ -23,6 +23,12 @@ export const ScanPantryPhotoBody = zod.object({
     .string()
     .describe("Base64-encoded image data without a data URL prefix"),
   mimeType: zod.enum(["image/jpeg", "image/png", "image/webp"]),
+  scene: zod
+    .enum(["haul", "shelves"])
+    .optional()
+    .describe(
+      "haul: groceries just bought, laid out together (the default). shelves: an open fridge, freezer, cupboard or pantry shelf, to log what's already at home.",
+    ),
 });
 
 export const ScanPantryPhotoResponseItem = zod.object({
@@ -318,6 +324,12 @@ export const ScanReceiptPhotoResponse = zod
               .optional()
               .describe(
                 'The item number printed on the line, such as Target\'s DPCI (e.g. "288-08-0004"), when there is one.',
+              ),
+            isFood: zod
+              .boolean()
+              .optional()
+              .describe(
+                "False for things that aren't food or drink (cleaning supplies, toiletries, makeup, paper goods, home goods), which go on the Household shelf with no freshness tracking.",
               ),
           })
           .describe("One purchased line read from a receipt."),

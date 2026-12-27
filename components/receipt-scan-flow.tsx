@@ -133,6 +133,7 @@ export const ReceiptScanFlow = forwardRef<ReceiptScanFlowHandle, ReceiptScanFlow
               id: crypto.randomUUID(), name, suggestedName: name, quantity: item.quantity, unitPrice: item.unitPrice,
               lineTotal: item.lineTotal, lineTotalText: item.lineTotal.toFixed(2), match: { kind: 'new' }, touched: false,
               receiptText: item.receiptText, itemNumber: item.itemNumber, remembered: remembered !== undefined,
+              ...(item.isFood === undefined ? {} : { isFood: item.isFood }),
             };
           });
           setKeepCopy(false);
@@ -183,7 +184,7 @@ export const ReceiptScanFlow = forwardRef<ReceiptScanFlowHandle, ReceiptScanFlow
       store: draft.store,
       purchaseDate: draft.purchaseDate,
       total: totalValue,
-      lines: draft.lines.map(line => ({ id: line.id, name: line.name.trim(), quantity: line.quantity, unitPrice: line.unitPrice, lineTotal: Math.round(Number(line.lineTotalText) * 100) / 100, match: line.match, receiptText: line.receiptText, itemNumber: line.itemNumber, suggestedName: line.suggestedName })),
+      lines: draft.lines.map(line => ({ id: line.id, name: line.name.trim(), quantity: line.quantity, unitPrice: line.unitPrice, lineTotal: Math.round(Number(line.lineTotalText) * 100) / 100, match: line.match, receiptText: line.receiptText, itemNumber: line.itemNumber, suggestedName: line.suggestedName, isFood: line.isFood ?? isFood(line.name.trim()) })),
       replacePurchaseId: draft.tripId || undefined,
       receiptUploadId,
       weeklyBudget,
@@ -204,16 +205,16 @@ export const ReceiptScanFlow = forwardRef<ReceiptScanFlowHandle, ReceiptScanFlow
 
     {draft && <BottomSheet title="Let’s check the slip" onClose={close}>
       <div className="space-y-4" data-testid="sheet-receipt-review">
-        <p className="-mt-3 text-[11px] leading-relaxed text-muted-foreground">Fix anything we misread, then each line lands on the right pantry item with what you actually paid. Names you fix are remembered for next time.</p>
+        <p className="-mt-3 text-[13px] leading-relaxed text-muted-foreground">Fix anything we misread, then each line lands on the right pantry item with what you actually paid. Names you fix are remembered for next time.</p>
         <div className="grid grid-cols-2 gap-2.5">
-          <label className="col-span-2 text-[10px] font-bold uppercase tracking-[.12em] text-muted-foreground">Store<input value={draft.store} maxLength={100} onChange={e => setDraft({ ...draft, store: e.target.value })} placeholder="Where was this?" className="field mt-1 h-10 text-[13px] normal-case tracking-normal" data-testid="input-receipt-store"/></label>
-          <label className="text-[10px] font-bold uppercase tracking-[.12em] text-muted-foreground">Date<input type="date" value={draft.purchaseDate} onChange={e => setDraft({ ...draft, purchaseDate: e.target.value })} className="field mt-1 h-10 text-[12px] normal-case tracking-normal" data-testid="input-receipt-date"/></label>
-          <label className="text-[10px] font-bold uppercase tracking-[.12em] text-muted-foreground">Total paid<div className="relative mt-1"><span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">$</span><input type="number" min="0" step="0.01" inputMode="decimal" value={draft.totalText} onChange={e => setDraft({ ...draft, totalText: e.target.value })} placeholder="0.00" className="field h-10 pl-7 text-[13px] font-bold" aria-invalid={totalInvalid} data-testid="input-receipt-total"/></div></label>
+          <label className="col-span-2 text-[11px] font-bold uppercase tracking-[.12em] text-muted-foreground">Store<input value={draft.store} maxLength={100} onChange={e => setDraft({ ...draft, store: e.target.value })} placeholder="Where was this?" className="field mt-1 h-11 text-[15px] normal-case tracking-normal" data-testid="input-receipt-store"/></label>
+          <label className="text-[11px] font-bold uppercase tracking-[.12em] text-muted-foreground">Date<input type="date" value={draft.purchaseDate} onChange={e => setDraft({ ...draft, purchaseDate: e.target.value })} className="field mt-1 h-11 text-[15px] normal-case tracking-normal" data-testid="input-receipt-date"/></label>
+          <label className="text-[11px] font-bold uppercase tracking-[.12em] text-muted-foreground">Total paid<div className="relative mt-1"><span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">$</span><input type="number" min="0" step="0.01" inputMode="decimal" value={draft.totalText} onChange={e => setDraft({ ...draft, totalText: e.target.value })} placeholder="0.00" className="field h-11 pl-7 text-[15px] font-bold" aria-invalid={totalInvalid} data-testid="input-receipt-total"/></div></label>
         </div>
         {draft.missing.length > 0 && <p className="rounded-xl bg-sunset-sun-soft px-3 py-2 text-[11px] text-foreground" data-testid="notice-receipt-fields-missing">A few details were hard to read — please check the {draft.missing.map(f => f === 'purchaseDate' ? 'date' : f).join(', ')}.</p>}
 
-        <label className="block text-[10px] font-bold uppercase tracking-[.12em] text-muted-foreground">Which trip is this?
-          <select value={draft.tripId} onChange={e => setDraft({ ...draft, tripId: e.target.value, lines: rematch(draft.lines, e.target.value) })} className="field mt-1 h-10 text-[12px] normal-case tracking-normal" data-testid="select-receipt-trip">
+        <label className="block text-[11px] font-bold uppercase tracking-[.12em] text-muted-foreground">Which trip is this?
+          <select value={draft.tripId} onChange={e => setDraft({ ...draft, tripId: e.target.value, lines: rematch(draft.lines, e.target.value) })} className="field mt-1 h-11 text-[15px] normal-case tracking-normal" data-testid="select-receipt-trip">
             <option value="">A new trip</option>
             {estimatedTrips.map(trip => <option key={trip.id} value={trip.id}>Update the {shortDate(trip.purchasedAt)} estimate · {money(trip.estimatedTotal)}</option>)}
           </select>
@@ -221,7 +222,7 @@ export const ReceiptScanFlow = forwardRef<ReceiptScanFlowHandle, ReceiptScanFlow
         {draft.tripId && <p className="-mt-2 text-[10px] text-sunset-ocean" data-testid="text-receipt-trip-note">The real total replaces that estimate — the trip is only counted once.</p>}
 
         <div>
-          <div className="mb-2 flex items-end justify-between"><p className="text-[10px] font-bold uppercase tracking-[.12em] text-muted-foreground">{draft.lines.length} {draft.lines.length === 1 ? 'line' : 'lines'}</p><p className="text-[10px] tabular-nums text-muted-foreground">Lines add up to {money(linesSum)}</p></div>
+          <div className="mb-2 flex items-end justify-between"><p className="text-[11px] font-bold uppercase tracking-[.12em] text-muted-foreground">{draft.lines.length} {draft.lines.length === 1 ? 'line' : 'lines'}</p><p className="text-[12px] tabular-nums text-muted-foreground">Lines add up to {money(linesSum)}</p></div>
           {draft.lines.length === 0 && <p className="rounded-xl border border-dashed border-border px-3 py-4 text-center text-[11px] text-muted-foreground">We couldn’t pick out separate lines. Add the ones you care about, or just save the total.</p>}
           <ul className="space-y-2" data-testid="list-receipt-lines">
             {draft.lines.map(line => {
@@ -229,20 +230,21 @@ export const ReceiptScanFlow = forwardRef<ReceiptScanFlowHandle, ReceiptScanFlow
               const trip = tripItemsFor(draft.tripId);
               return <li key={line.id} className="rounded-2xl border border-border/80 bg-background/60 p-2.5" data-testid={`row-receipt-line-${line.id}`}>
                 <div className="flex gap-2">
-                  <input value={line.name} maxLength={120} onChange={e => updateLine(line.id, { name: e.target.value })} aria-label="Item name" placeholder="Item name" className="field h-9 min-w-0 flex-1 text-[12px] font-semibold" data-testid={`input-line-name-${line.id}`}/>
-                  <div className="relative w-[84px] shrink-0"><span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[11px] text-muted-foreground">$</span><input type="number" min="0" step="0.01" inputMode="decimal" value={line.lineTotalText} onChange={e => updateLine(line.id, { lineTotalText: e.target.value })} aria-label={`Price for ${line.name || 'item'}`} className="field h-9 pl-5 text-right text-[12px] font-bold tabular-nums" data-testid={`input-line-price-${line.id}`}/></div>
+                  <input value={line.name} maxLength={120} onChange={e => updateLine(line.id, { name: e.target.value })} aria-label="Item name" placeholder="Item name" className="field h-10 min-w-0 flex-1 text-[15px] font-semibold" data-testid={`input-line-name-${line.id}`}/>
+                  <div className="relative w-[88px] shrink-0"><span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[13px] text-muted-foreground">$</span><input type="number" min="0" step="0.01" inputMode="decimal" value={line.lineTotalText} onChange={e => updateLine(line.id, { lineTotalText: e.target.value })} aria-label={`Price for ${line.name || 'item'}`} className="field h-10 pl-5 text-right text-[15px] font-bold tabular-nums" data-testid={`input-line-price-${line.id}`}/></div>
                   <button type="button" onClick={() => setDraft({ ...draft, lines: draft.lines.filter(l => l.id !== line.id) })} aria-label={`Remove ${line.name || 'line'}`} className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-sunset-error-soft hover:text-sunset-coral" data-testid={`button-remove-line-${line.id}`}><Trash2 size={14}/></button>
                 </div>
                 <div className="mt-1.5 flex items-center gap-2">
-                  {line.quantity !== 1 && <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[9px] font-semibold text-muted-foreground">×{line.quantity}</span>}
-                  <select value={value} onChange={e => updateLine(line.id, { match: decodeMatch(e.target.value), touched: true })} aria-label={`Where ${line.name || 'this line'} goes`} className="field h-8 min-w-0 flex-1 text-[11px]" data-testid={`select-line-match-${line.id}`}>
+                  {line.quantity !== 1 && <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">×{line.quantity}</span>}
+                  {line.match.kind === 'new' && (() => { const food = line.isFood ?? isFood(line.name); return <button type="button" onClick={() => updateLine(line.id, { isFood: !food, touched: true })} aria-pressed={!food} aria-label={food ? `${line.name || 'This line'} is food. Tap if it isn’t.` : `${line.name || 'This line'} goes on the Household shelf. Tap if it’s food.`} className={`h-10 shrink-0 rounded-full border px-3 text-[12px] font-semibold ${food ? 'border-border bg-card text-muted-foreground' : 'border-sunset-ocean/40 bg-sunset-success-soft text-sunset-ocean'}`} data-testid={`button-line-food-${line.id}`}>{food ? 'Food' : 'Household'}</button>; })()}
+                  <select value={value} onChange={e => updateLine(line.id, { match: decodeMatch(e.target.value), touched: true })} aria-label={`Where ${line.name || 'this line'} goes`} className="field h-10 min-w-0 flex-1 text-[14px]" data-testid={`select-line-match-${line.id}`}>
                     <option value="new">New in the pantry</option>
                     <option value="price-only">Just remember the price</option>
                     {trip.length > 0 && <optgroup label="On that trip">{trip.map(item => { const v = `trip-item:${item.id}`; return <option key={v} value={v} disabled={v !== value && usedTargets.has(v)}>{item.name}</option>; })}</optgroup>}
                     {realPantry.length > 0 && <optgroup label="Already in the pantry">{realPantry.map(item => { const v = `pantry:${item.id}`; return <option key={v} value={v} disabled={v !== value && usedTargets.has(v)}>{item.name}{item.paidPrice !== undefined ? ' (has a real price)' : ''}</option>; })}</optgroup>}
                   </select>
                 </div>
-                {(line.receiptText || line.itemNumber || line.remembered) && <div className="mt-1.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 px-1 text-[9.5px] text-muted-foreground" data-testid={`text-line-source-${line.id}`}>
+                {(line.receiptText || line.itemNumber || line.remembered) && <div className="mt-1.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 px-1 text-[11.5px] text-muted-foreground" data-testid={`text-line-source-${line.id}`}>
                   {line.remembered && line.name === line.suggestedName && <span className="inline-flex items-center gap-1 rounded-full bg-sunset-success-soft px-2 py-0.5 font-semibold text-sunset-ocean"><Sparkles size={10}/>Your name from last time</span>}
                   {(line.receiptText || line.itemNumber) && <span className="min-w-0 truncate font-mono tracking-tight">{[line.receiptText, line.itemNumber && `#${line.itemNumber}`].filter(Boolean).join(' · ')}</span>}
                   {storeItemSearchUrl(draft.store, line.itemNumber) && <a href={storeItemSearchUrl(draft.store, line.itemNumber)} target="_blank" rel="noopener noreferrer" className="inline-flex shrink-0 items-center gap-1 font-semibold text-sunset-ocean underline underline-offset-2" data-testid={`link-line-lookup-${line.id}`}>Look it up at Target<ExternalLink size={10}/></a>}
@@ -251,12 +253,12 @@ export const ReceiptScanFlow = forwardRef<ReceiptScanFlowHandle, ReceiptScanFlow
             })}
           </ul>
           <button type="button" onClick={() => setDraft({ ...draft, lines: [...draft.lines, { id: crypto.randomUUID(), name: '', quantity: 1, unitPrice: null, lineTotal: 0, lineTotalText: '', match: { kind: 'new' }, touched: true }] })} className="mt-2 inline-flex h-9 items-center gap-1.5 rounded-full border border-dashed border-sunset-ocean/40 px-3.5 text-[11px] font-bold text-sunset-ocean hover:bg-sunset-success-soft" data-testid="button-add-receipt-line"><Plus size={13}/> Add a line we missed</button>
-          {Math.abs(gap) >= 1 && draft.lines.length > 0 && <p className="mt-2 text-[10px] leading-relaxed text-muted-foreground" data-testid="text-receipt-gap">{gap > 0 ? `${money(gap)} of the total isn’t in the lines — usually tax or a bag fee. That’s fine.` : `The lines come to ${money(-gap)} more than the total. Worth a quick look for a doubled line.`}</p>}
+          {Math.abs(gap) >= 1 && draft.lines.length > 0 && <p className="mt-2 text-[12px] leading-relaxed text-muted-foreground" data-testid="text-receipt-gap">{gap > 0 ? `${money(gap)} of the total isn’t in the lines — usually tax or a bag fee. That’s fine.` : `The lines come to ${money(-gap)} more than the total. Worth a quick look for a doubled line.`}</p>}
         </div>
 
         <label className="flex cursor-pointer items-start gap-3 rounded-2xl bg-muted/60 px-3.5 py-3" data-testid="label-keep-receipt">
           <input type="checkbox" checked={keepCopy} onChange={e => setKeepCopy(e.target.checked)} className="mt-0.5 h-4 w-4 accent-sunset-ocean" data-testid="checkbox-keep-receipt"/>
-          <span><span className="block text-[12px] font-bold">Keep a copy of this receipt</span><span className="mt-0.5 block text-[10px] leading-relaxed text-muted-foreground">Off by default — we read it, then let it go. If kept, only your household can see it, from this trip in spending history.</span></span>
+          <span><span className="block text-[14px] font-bold">Keep a copy of this receipt</span><span className="mt-0.5 block text-[12px] leading-relaxed text-muted-foreground">Off by default — we read it, then let it go. If kept, only your household can see it, from this trip in spending history.</span></span>
         </label>
         {saveError && <p role="alert" className="rounded-xl bg-sunset-error-soft px-3 py-2 text-[11px]" data-testid="text-receipt-save-error">{saveError}</p>}
         {(totalInvalid || badLine) && <p className="text-[10px] text-destructive">Each line needs a name and a price of $0 or more.</p>}

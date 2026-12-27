@@ -72,7 +72,8 @@
   body { @apply font-sans antialiased bg-background text-foreground; min-height: 100dvh; background-image: radial-gradient(ellipse at 10% 0%, rgba(229,196,138,.2), transparent 38%), radial-gradient(ellipse at 88% 12%, rgba(240,140,91,.11), transparent 32%); }
 }
 * { -webkit-tap-highlight-color: transparent; }
-button,input,select,textarea { font: inherit; }
+/* .field boxes set their own size (13px, or a text-[…] on the box), as they did in the original CSS. */
+button,input:not(.field),select:not(.field),textarea:not(.field) { font: inherit; }
 button { cursor:pointer; }
 button:active { transform:scale(.975); }
 .serif { font-family:var(--app-font-serif); }
@@ -112,12 +113,15 @@ button:active { transform:scale(.975); }
      the 11px padding above would push it below a short box. */
   select.field, input.field[type="date"] { height:42px; padding-top:0; padding-bottom:0; line-height:normal; }
   /* iPhone date boxes otherwise keep a wide built-in size and spill into the next column. */
-  input.field[type="date"] { -webkit-appearance:none; appearance:none; display:block; min-width:0; max-width:100%; }
+  /* As a flex box, iPhone centres the date's text instead of drawing it at the top. */
+  input.field[type="date"] { -webkit-appearance:none; appearance:none; display:flex; align-items:center; min-width:0; max-width:100%; }
   input.field[type="date"]::-webkit-date-and-time-value { text-align:left; margin:0; }
+
 }
 /* Full-screen steps and sheets end where the visible screen does (see lib/viewport.ts). */
-.fit-visible { position:fixed; left:0; right:0; top:var(--app-top,0px); height:var(--app-height,100dvh); }
-.fit-visible-max { max-height:calc(var(--app-height,100dvh) * .92); }
+/* --keyboard-inset is set only in the App Store app, when the keyboard covers part of the view. */
+.fit-visible { position:fixed; left:0; right:0; top:var(--app-top,0px); height:calc(var(--app-height,100dvh) - var(--keyboard-inset,0px)); }
+.fit-visible-max { max-height:calc((var(--app-height,100dvh) - var(--keyboard-inset,0px)) * .92); }
 .sheet-rise { animation:sheet-rise .32s cubic-bezier(.2,.8,.25,1) both; }
 @keyframes sheet-rise { from { transform:translateY(40px); opacity:0; } to { transform:translateY(0); opacity:1; } }
 .celebration-tap { margin-top:2px; font-family:var(--app-font-sans); font-size:10px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--brand-ocean); }
@@ -128,3 +132,9 @@ button:active { transform:scale(.975); }
 .scroll-hide::-webkit-scrollbar { display:none; }
 .text-primary,.text-accent { color:hsl(var(--success)); }
 @media (prefers-reduced-motion:reduce) { *,*::before,*::after { animation-duration:.01ms!important; animation-iteration-count:1!important; transition-duration:.01ms!important; scroll-behavior:auto!important; } .celebration-particles { display:none; } .celebration-message { animation:none; } }
+/* Meal cards turn over like a playing card: recipe on the back (MealCard). */
+.flip-card { perspective:1400px; }
+.flip-inner { position:relative; transform-style:preserve-3d; transition:transform .6s cubic-bezier(.2,.8,.25,1); }
+.flip-card.is-flipped .flip-inner { transform:rotateY(180deg); }
+.flip-face { -webkit-backface-visibility:hidden; backface-visibility:hidden; }
+.flip-back { position:absolute; inset:0; transform:rotateY(180deg); }
