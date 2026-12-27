@@ -30,7 +30,8 @@ concurrency:
 
 jobs:
   build:
-    runs-on: macos-latest
+    # Pinned to the Xcode 27 image: App Store uploads need the iOS 27 SDK from April 2027.
+    runs-on: xcode-27
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
