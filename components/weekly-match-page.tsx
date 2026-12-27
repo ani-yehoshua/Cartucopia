@@ -16,7 +16,7 @@ import type { WeeklyPlanningCandidate, WeeklyPlanningSession } from '@/lib/api/c
 import {
   ArrowDown, ArrowLeft, ArrowRight, CalendarDays, Check, CheckCircle2,
   ChefHat, CircleAlert, Clock3, Heart, LoaderCircle, RefreshCw, ShoppingBag,
-  Maximize2, Sparkles, ThumbsDown, ThumbsUp, UsersRound, X,
+  Sparkles, ThumbsDown, ThumbsUp, UsersRound,
 } from 'lucide-react';
 import { fridgeFirstFit, orderFridgeFirst } from '@/lib/fridge-first';
 import type { MealSource } from '@/lib/meal-types';
@@ -92,7 +92,7 @@ function makeStyles() {
   .wmp .wmp-members{position:absolute;right:28px;bottom:27px;display:flex;align-items:center;gap:9px;padding:10px 14px;border-radius:999px;background:#FFF8EE;border:1px solid #E5C48A;color:#1E2F4F;font-size:11px;font-weight:700}
   .wmp .wmp-layout{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(280px,.85fr);gap:18px;margin-top:22px;align-items:start}
   .wmp .wmp-panel{background:#FFF8EE;border:1px solid var(--line);border-radius:24px;padding:clamp(17px,3vw,24px);box-shadow:0 10px 28px #1E2F4F0b}
-  .wmp .wmp-panel-top{display:flex;align-items:flex-start;justify-content:space-between;gap:14px}.wmp .wmp-top-actions{display:flex;align-items:center;gap:8px;flex-shrink:0}.wmp .wmp-focus{display:grid;place-items:center;width:38px;height:38px;border-radius:50%;border:1px solid #E5C48A;background:#FFF2D9;color:#1E2F4F}.wmp .wmp-panel.is-focused{position:fixed;left:0;right:0;top:var(--app-top,0px);height:var(--app-height,100dvh);z-index:70;margin:0;border:0;border-radius:0;overflow-y:auto;overscroll-behavior:contain;padding:max(18px,env(safe-area-inset-top)) 16px calc(28px + env(safe-area-inset-bottom));box-shadow:none}.wmp .wmp-panel.is-focused > *{max-width:560px;margin-left:auto;margin-right:auto}.wmp .wmp-titleline{display:flex;align-items:center;gap:10px}.wmp .wmp-icon{display:grid;place-items:center;width:39px;height:39px;border-radius:14px;background:var(--lilac);color:#1E2F4F;flex:none}.wmp .wmp-icon.grocery{background:var(--mint);color:#1E2F4F}
+  .wmp .wmp-panel-top{display:flex;align-items:flex-start;justify-content:space-between;gap:14px}.wmp .wmp-titleline{display:flex;align-items:center;gap:10px}.wmp .wmp-icon{display:grid;place-items:center;width:39px;height:39px;border-radius:14px;background:var(--lilac);color:#1E2F4F;flex:none}.wmp .wmp-icon.grocery{background:var(--mint);color:#1E2F4F}
   .wmp h2{font-family:var(--app-font-serif,'Fraunces',serif);font-size:22px;letter-spacing:-.025em}.wmp .wmp-subtitle{font-size:11px;color:var(--muted);margin-top:4px}
   .wmp .wmp-toggle{display:flex;gap:5px;background:#FFF2D9;padding:4px;border-radius:999px;margin:19px 0 15px}.wmp .wmp-toggle button{flex:1;display:inline-flex;align-items:center;justify-content:center;gap:6px;border:0;background:transparent;border-radius:999px;color:#3E6778;font-weight:700;font-size:12px;min-height:40px;padding:9px;transition:background .18s,transform .2s}.wmp .wmp-toggle button[aria-pressed=true]{background:#FFF8EE;color:#1E2F4F;box-shadow:0 2px 8px #1E2F4F19}
   .wmp .wmp-card{position:relative;min-height:250px;border-radius:23px;padding:22px;background:linear-gradient(145deg,#FFF2D9,#FBE7DC);border:1px solid #E5C48A;overflow:hidden;touch-action:pan-y;transition:transform .25s cubic-bezier(.2,.8,.2,1),opacity .25s;user-select:none}
@@ -151,8 +151,6 @@ export function WeeklyMatchPage({ weekStart, meals, groceries, pantryNames, usua
   const [suggestions, setSuggestions] = useState<WeeklyPlanningCandidate[]>([]);
   // A card that didn't get its vote comes back (a new key mounts it fresh).
   const [voteRetry, setVoteRetry] = useState(0);
-  // Full-screen, flashcard-style swiping.
-  const [focused, setFocused] = useState(false);
   const [placementDates, setPlacementDates] = useState<Record<string, string>>({});
   const [celebration, setCelebration] = useState('');
   const previousMatches = useRef<Set<string> | null>(null);
@@ -247,14 +245,6 @@ export function WeeklyMatchPage({ weekStart, meals, groceries, pantryNames, usua
     onSwipe: vote,
     stayGone: true,
   });
-  useEffect(() => {
-    if (!focused) return;
-    const close = (event: KeyboardEvent) => { if (event.key === 'Escape') setFocused(false); };
-    const before = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    window.addEventListener('keydown', close);
-    return () => { document.body.style.overflow = before; window.removeEventListener('keydown', close); };
-  }, [focused]);
   const suggest = () => {
     if (!pantryNames.length || suggestMeals.isPending) return;
     suggestMeals.mutate({ data: { pantryItems: pantryNames, dietaryNotes: 'Suggest a few dinner ideas for this household using the pantry where possible.' } }, {
@@ -307,16 +297,13 @@ export function WeeklyMatchPage({ weekStart, meals, groceries, pantryNames, usua
     </header>
 
     <div className="wmp-layout">
-      <section className={`wmp-panel ${focused ? 'is-focused' : ''}`} aria-labelledby="wmp-match-heading" aria-modal={focused || undefined} role={focused ? 'dialog' : undefined} data-testid="panel-match-swipe">
+      <section className="wmp-panel" aria-labelledby="wmp-match-heading" data-testid="panel-match-swipe">
         <div className="wmp-panel-top">
           <div className="wmp-titleline">
             <span className={`wmp-icon ${kind === 'groceries' ? 'grocery' : ''}`} aria-hidden="true">{kind === 'dinners' ? <ChefHat size={20}/> : <ShoppingBag size={19}/>}</span>
             <div><h2 id="wmp-match-heading">A little yes-or-no</h2><p className="wmp-subtitle">{groceryDeckShown ? 'Pick a store, then go through its whole list. A yes goes straight on it.' : 'One card at a time. Your votes stay private until a match.'}</p></div>
           </div>
-          <div className="wmp-top-actions">
-            {!groceryDeckShown && planning.isFetching && <span className="wmp-poll" data-testid="status-planning-refresh"><LoaderCircle size={13}/> syncing</span>}
-            <button type="button" className="wmp-focus" onClick={() => setFocused((value) => !value)} aria-label={focused ? 'Leave focus mode' : 'Swipe in focus mode'} aria-pressed={focused} data-testid="button-swipe-focus">{focused ? <X size={18} aria-hidden="true"/> : <Maximize2 size={16} aria-hidden="true"/>}</button>
-          </div>
+          {!groceryDeckShown && planning.isFetching && <span className="wmp-poll" data-testid="status-planning-refresh"><LoaderCircle size={13}/> syncing</span>}
         </div>
 
         <div className="wmp-toggle" role="group" aria-label="Choose what to match" data-testid="group-match-kind">
