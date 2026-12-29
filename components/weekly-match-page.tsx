@@ -330,7 +330,7 @@ export function WeeklyMatchPage({ weekStart, meals, groceries, pantryNames, usua
           {currentItem && <div
             key={`${currentItem.candidate.id}-${voteRetry}`}
             ref={cardRef}
-            className={`wmp-card swipe-card ${kind === 'groceries' ? 'grocery' : ''}`}
+            className={`wmp-card swipe-card swipe-drag ${kind === 'groceries' ? 'grocery' : ''}`}
             role="group"
             aria-label={`Vote on ${currentItem.candidate.name}`}
             data-testid={`card-candidate-${currentItem.candidate.id}`}

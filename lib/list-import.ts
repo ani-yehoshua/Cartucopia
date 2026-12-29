@@ -133,7 +133,7 @@ export function parseListLine(line: string): Omit<ParsedListItem, 'mergedLines'>
 
   // Leading counts: "2 lbs chicken", "2x milk", "1/2 cup oats", "a dozen eggs", "1.5kg rice"
   if (amount === null) {
-    const leading = text.match(/^(\d+\s+\d+\/\d+|\d+[½¼¾⅓⅔]|\d+\/\d+|\d+(?:[.,]\d+)?|[½¼¾⅓⅔]|a|an|one|two|three|four|five|six|seven|eight|nine|ten|twelve|half|couple|few)(?:\s*[x×])?(?:\s+of)?(?=\s|[a-z])\s*(.*)$/i);
+    const leading = text.match(/^(\d+\s+\d+\/\d+|\d+[½¼¾⅓⅔]|\d+\/\d+|\d+(?:[.,]\d+)?|[½¼¾⅓⅔]|a|an|one|two|three|four|five|six|seven|eight|nine|ten|twelve|half|couple|few)(?:\s*[x×])?(?:\s+of)?(?:(?<=[\d½¼¾⅓⅔x×])(?=[a-z])|(?=\s))\s*(.*)$/i);
     if (leading && leading[2]) {
       const token = leading[1];
       const parts = token.split(/\s+/);

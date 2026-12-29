@@ -81,8 +81,10 @@ button:active { transform:scale(.975); }
 .page-enter { animation:page-in .42s cubic-bezier(.2,.75,.25,1) backwards; }
 @keyframes page-in { from { opacity:0; transform:translateY(10px); } to { opacity:1; transform:translateY(0); } }
 /* Swipe cards follow the finger (lib/swipe-card.ts); the arrival animation mustn't hold their transform. */
-.swipe-card { animation:card-arrive .28s cubic-bezier(.2,.8,.25,1) backwards; touch-action:pan-y; -webkit-user-select:none; user-select:none; cursor:grab; }
-.swipe-card.is-dragging { cursor:grabbing; }
+.swipe-card { animation:card-arrive .28s cubic-bezier(.2,.8,.25,1) backwards; }
+/* Only the decks' cards are dragged (swipe-drag); the sign-in card just arrives. */
+.swipe-drag { touch-action:pan-y; -webkit-user-select:none; user-select:none; cursor:grab; }
+.swipe-drag.is-dragging { cursor:grabbing; }
 .swipe-stamp { position:absolute; top:18px; z-index:3; padding:5px 12px; border-radius:999px; border:2px solid currentColor; background:rgba(255,248,238,.92); font-size:12px; font-weight:800; letter-spacing:.14em; text-transform:uppercase; pointer-events:none; }
 .swipe-stamp-yes { left:18px; transform:rotate(-9deg); color:#3E6778; opacity:clamp(0, calc(var(--swipe, 0) * 2.2), 1); }
 .swipe-stamp-no { right:18px; transform:rotate(9deg); color:#D87163; opacity:clamp(0, calc(var(--swipe, 0) * -2.2), 1); }

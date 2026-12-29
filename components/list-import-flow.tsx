@@ -34,14 +34,19 @@ export function ListImportFlow({
   pantry,
   onClose,
   onSave,
+  stores = [],
 }: {
   initialText?: string;
   initialTarget?: ListImportTarget;
   groceries: ExistingItem[];
   pantry: ExistingItem[];
   onClose: () => void;
-  onSave: (target: ListImportTarget, rows: ListImportResultRow[]) => void;
+  /** '' sorts each item by store job (main or household); a store name puts the whole list there. */
+  onSave: (target: ListImportTarget, rows: ListImportResultRow[], store: string) => void;
+  /** The household's stores, for "which store's list?" */
+  stores?: string[];
 }) {
+  const [store, setStore] = useState('');
   const [text, setText] = useState(initialText);
   const [target, setTarget] = useState<ListImportTarget>(initialTarget);
   const [rows, setRows] = useState<EditableRow[] | null>(() => (initialText.trim() ? toEditable(initialText) : null));
@@ -95,7 +100,7 @@ export function ListImportFlow({
       if (seen.has(key)) continue;
       seen.set(key, { name, quantity, amount, unit, category: row.category, ...(existingByKey.get(key) ? { mergeWithId: existingByKey.get(key)!.id } : {}) });
     }
-    onSave(target, [...seen.values()]);
+    onSave(target, [...seen.values()], target === 'groceries' ? store : '');
   };
 
   return <BottomSheet title={rows ? 'Check your list' : 'Paste a list'} onClose={onClose}>
@@ -112,6 +117,14 @@ export function ListImportFlow({
       <div role="radiogroup" aria-label="Where should these go?" className="grid grid-cols-2 gap-1 rounded-full bg-muted p-1">
         {(['groceries', 'pantry'] as const).map((option) => <button key={option} type="button" role="radio" aria-checked={target === option} onClick={() => setTarget(option)} className={`min-h-10 rounded-full text-[12px] font-bold transition ${target === option ? 'bg-card text-primary shadow-sm' : 'text-muted-foreground'}`} data-testid={`button-list-target-${option}`}>{option === 'groceries' ? 'Grocery list' : 'Pantry'}</button>)}
       </div>
+      {target === 'groceries' && stores.length > 0 && <label className="flex items-center justify-between gap-3 text-[13px] font-semibold">
+        Add to
+        <select value={store} onChange={(event) => setStore(event.target.value)} className="field h-10 max-w-[220px] bg-card py-0 font-semibold" data-testid="select-list-import-store">
+          <option value="">{stores.length > 1 ? 'Sort by store' : stores[0]}</option>
+          {stores.length > 1 && stores.map((name) => <option key={name} value={name}>{name} list</option>)}
+        </select>
+      </label>}
+      {target === 'groceries' && stores.length > 1 && !store && <p className="-mt-2 text-[11px] text-muted-foreground">Food goes to your main grocery store, household things to your household store.</p>}
       <p className="text-[12px] text-muted-foreground" data-testid="text-list-summary">
         {liveRows.length} {liveRows.length === 1 ? 'item' : 'items'} for your {destination}{mergeCount > 0 ? ` · ${mergeCount} already there, so we’ll add to ${mergeCount === 1 ? 'it' : 'them'}` : ''}.
       </p>

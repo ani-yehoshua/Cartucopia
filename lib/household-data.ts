@@ -234,6 +234,10 @@ export function normalizeHouseholdData(value: unknown): Record<string, unknown> 
       ...(Array.isArray(prefs.stores)
         ? { stores: prefs.stores.filter((name): name is string => typeof name === "string" && name.trim() !== "").slice(0, 12) }
         : {}),
+      // What each store is for (bulk, household, backup…), keyed by lower-case store name.
+      ...(prefs.storeRoles && typeof prefs.storeRoles === "object" && !Array.isArray(prefs.storeRoles)
+        ? { storeRoles: Object.fromEntries(Object.entries(prefs.storeRoles as Record<string, unknown>).filter(([key, role]) => key.length <= 40 && typeof role === "string" && ["bulk", "household", "backup", "other"].includes(role)).slice(0, 12)) }
+        : {}),
     },
     mealPlan: parsed.mealPlan && typeof parsed.mealPlan === "object" && !Array.isArray(parsed.mealPlan) ? parsed.mealPlan : {},
     purchases: list("purchases"),

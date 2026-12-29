@@ -142,3 +142,8 @@ test("remembered receipt names merge, newest fix winning", () => {
   assert.deepEqual(merged.receiptNames.map((entry) => entry.name).sort(), ["Organic bananas", "Sparkling water"]);
   assert.deepEqual(normalizeHouseholdData({ ...base })?.receiptNames, []);
 });
+
+test("store jobs survive loading, and unknown jobs are dropped", () => {
+  const data = { pantry: [], meals: [], groceries: [], prefs: { store: "Aldi", weeklyBudget: 80, stores: ["Aldi", "Costco", "Target"], storeRoles: { costco: "bulk", target: "household", kroger: "boss" } } };
+  assert.deepEqual((normalizeHouseholdData(data)?.prefs as { storeRoles?: unknown } | undefined)?.storeRoles, { costco: "bulk", target: "household" });
+});

@@ -70,3 +70,12 @@ test('tells a shared recipe link apart from a shared list', () => {
   assert.equal(sharedLinkFrom('milk\neggs\nbread\nhttps://example.com/x\nbutter\nflour'), null);
   assert.equal(sharedLinkFrom('milk, eggs'), null);
 });
+
+test('a name that starts with "a" or "an" keeps its first letter', () => {
+  assert.equal(parseListLine('Ant killing stuff')?.name, 'Ant killing stuff');
+  assert.equal(parseListLine('Apples')?.name, 'Apples');
+  assert.equal(parseListLine('Anchovies')?.name, 'Anchovies');
+  assert.equal(parseListLine('a dozen eggs')?.name, 'Eggs');
+  assert.equal(parseListLine('2x milk')?.name, 'Milk');
+  assert.equal(parseListLine('1.5kg rice')?.name, 'Rice');
+});

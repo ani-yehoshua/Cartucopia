@@ -401,7 +401,7 @@ export function HouseholdAccessScreen({
 
   const copy = {
     welcome: {
-      title: <>Good food, less<br className="hidden sm:block" /> left behind.</>,
+      title: <>Cook more,<br className="hidden sm:block" /> toss less.</>,
       description:
         'Keep your pantry, dinner plans, and shopping list in one shared home. Everyone gets their own sign-in; the kitchen stays together.',
     },
@@ -444,8 +444,8 @@ export function HouseholdAccessScreen({
     : null;
 
   return (
-    <main className="min-h-[100dvh] overflow-x-clip px-4 py-6 text-foreground sm:px-6 sm:py-10">
-      <div className="mx-auto flex min-h-[calc(100dvh-3rem)] w-full max-w-[1080px] flex-col">
+    <main className="min-h-[100dvh] overflow-x-clip px-4 pb-6 pt-[max(1.25rem,calc(env(safe-area-inset-top)+.5rem))] text-foreground sm:px-6 sm:pb-10 sm:pt-[max(2.5rem,calc(env(safe-area-inset-top)+.5rem))]">
+      <div className="mx-auto flex w-full max-w-[1080px] flex-col">
         <header className="flex items-center justify-between">
           <div className="flex items-center gap-3" data-testid="text-brand">
             <BrandMark />
@@ -462,7 +462,7 @@ export function HouseholdAccessScreen({
           </span>
         </header>
 
-        <section className="my-auto grid items-center gap-7 py-9 md:grid-cols-[1fr_232px] md:gap-8 md:py-14">
+        <section className="grid items-center gap-6 pb-6 pt-7 md:grid-cols-[1fr_232px] md:gap-8 md:py-14">
           <div className="page-enter">
             <h1 className="serif max-w-[640px] text-[43px] leading-[1.02] tracking-[-.05em] text-foreground sm:text-[58px] md:text-[68px]">
               {copy.title}
