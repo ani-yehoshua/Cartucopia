@@ -146,7 +146,7 @@ export function WeeklyMatchPage({ weekStart, meals, groceries, pantryNames, usua
   const castVote = useCastWeeklyPlanningVote();
   const placeMatch = usePlaceDinnerMatch();
   const suggestMeals = useSuggestMeals();
-  const [kind, setKind] = useState<MatchKind>(() => typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('deck') === 'groceries' ? 'groceries' : 'dinners');
+  const [kind, setKind] = useState<MatchKind>(() => typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('deck') === 'dinners' ? 'dinners' : 'groceries');
   const groceryDeckShown = kind === 'groceries' && Boolean(groceryDeck);
   const [suggestions, setSuggestions] = useState<WeeklyPlanningCandidate[]>([]);
   // A card that didn't get its vote comes back (a new key mounts it fresh).
@@ -301,14 +301,14 @@ export function WeeklyMatchPage({ weekStart, meals, groceries, pantryNames, usua
         <div className="wmp-panel-top">
           <div className="wmp-titleline">
             <span className={`wmp-icon ${kind === 'groceries' ? 'grocery' : ''}`} aria-hidden="true">{kind === 'dinners' ? <ChefHat size={20}/> : <ShoppingBag size={19}/>}</span>
-            <div><h2 id="wmp-match-heading">A little yes-or-no</h2><p className="wmp-subtitle">{groceryDeckShown ? 'Pick a store, then go through its whole list. A yes goes straight on it.' : 'One card at a time. Your votes stay private until a match.'}</p></div>
+            <div><h2 id="wmp-match-heading">A little yes-or-no</h2><p className="wmp-subtitle">{groceryDeckShown ? 'Pick a store and run through its list: right if you need it this week, left if not.' : 'One card at a time. Your votes stay private until a match.'}</p></div>
           </div>
           {!groceryDeckShown && planning.isFetching && <span className="wmp-poll" data-testid="status-planning-refresh"><LoaderCircle size={13}/> syncing</span>}
         </div>
 
         <div className="wmp-toggle" role="group" aria-label="Choose what to match" data-testid="group-match-kind">
-          <button type="button" aria-pressed={kind === 'dinners'} onClick={() => setKind('dinners')} data-testid="button-match-dinners"><ChefHat size={14} aria-hidden="true"/> Dinners</button>
           <button type="button" aria-pressed={kind === 'groceries'} onClick={() => setKind('groceries')} data-testid="button-match-groceries"><ShoppingBag size={14} aria-hidden="true"/> Groceries</button>
+          <button type="button" aria-pressed={kind === 'dinners'} onClick={() => setKind('dinners')} data-testid="button-match-dinners"><ChefHat size={14} aria-hidden="true"/> Dinners</button>
         </div>
 
         {groceryDeckShown ? groceryDeck : planning.isLoading ? <div className="wmp-skeleton" role="status" aria-label="Loading shared planning" data-testid="status-planning-loading"/> : planning.isError ? <div className="wmp-state" role="alert" data-testid="status-planning-error">

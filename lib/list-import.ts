@@ -52,7 +52,7 @@ const FRACTIONS: Record<string, number> = { '½': 0.5, '¼': 0.25, '¾': 0.75, '
 /** Words that continue the item before a comma ("chicken thighs, boneless") rather than start a new one. */
 const CONTINUATION = /^(boneless|skinless|diced|chopped|sliced|minced|shredded|grated|peeled|drained|rinsed|optional|unsalted|salted|low[- ]sodium|organic|large|small|medium|ripe|fresh|frozen|softened|melted|to taste|divided|plus more)\b/i;
 
-const BULLET = /^\s*(?:[-*•·◦▪▫●○■□►▶➤→✓✔✅☐☑☒🔲🔳⬜️]+|\[\s*[xX✓✔ ]?\s*\]|\(\s*[xX ]?\s*\)|\d{1,3}[.)]\s+|[a-z][.)]\s+)\s*/u;
+const BULLET = /^\s*(?:[-*•·◦▪▫●○■□▢►▶➤→✓✔✅☐☑☒🔲🔳⬜️\uFFFC]+|\[\s*[xX✓✔ ]?\s*\]|\(\s*[xX ]?\s*\)|\d{1,3}[.)]\s+|[a-z][.)]\s+)\s*/u;
 
 const CATEGORY_RULES: Array<[PantryCategory, RegExp]> = [
   ['Household', /\b(soap|detergent|cleaner|bleach|paper towels?|toilet paper|tissues?|sponges?|trash bags?|bin bags?|foil|plastic wrap|cling film|dishwasher|laundry|shampoo|conditioner|toothpaste|toothbrush|deodorant|razors?|batteries|light ?bulbs?|napkins?|diapers?|wipes)\b/i],
@@ -190,7 +190,7 @@ function combine(target: ParsedListItem, next: Omit<ParsedListItem, 'mergedLines
 export function parseListText(text: string): ParsedListItem[] {
   const rows: ParsedListItem[] = [];
   const byKey = new Map<string, ParsedListItem>();
-  const lines = text.replace(/\r\n?/g, '\n').split(/\n|(?<=\S)\s+[•·]\s+/);
+  const lines = text.replace(/\r\n?|[\u2028\u2029]/g, '\n').replace(/\uFFFC/g, ' ').split(/\n|(?<=\S)\s+[•·]\s+/);
   for (const line of lines) {
     for (const piece of splitLine(line)) {
       // Drop trailing notes like "milk — the oat kind" only when separated by an em dash.
@@ -265,4 +265,10 @@ export function sharedLinkFrom(text: string): string | null {
   const rest = trimmed.replace(match[0], '').trim();
   // A link with a short caption ("Try this!") counts as a link share; a long list with a link in it doesn't.
   return rest.split('\n').filter((line) => line.trim()).length <= 2 && rest.length <= 200 ? match[0].replace(/[).,]+$/, '') : null;
+}
+
+/** A grocery name with its amount, as the list shows it: "Chicken (2 lb)". A bare count of one adds nothing. */
+export function nameWithQuantity(name: string, quantity: string): string {
+  const amount = quantity.trim();
+  return amount && amount !== '1' ? `${name} (${amount})` : name;
 }

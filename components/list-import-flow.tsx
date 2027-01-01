@@ -42,11 +42,13 @@ export function ListImportFlow({
   pantry: ExistingItem[];
   onClose: () => void;
   /** '' sorts each item by store job (main or household); a store name puts the whole list there. */
-  onSave: (target: ListImportTarget, rows: ListImportResultRow[], store: string) => void;
+  onSave: (target: ListImportTarget, rows: ListImportResultRow[], store: string, neededNow: boolean) => void;
   /** The household's stores, for "which store's list?" */
   stores?: string[];
 }) {
   const [store, setStore] = useState('');
+  // A pasted list is usually the household's running list; this week's picks come from swiping it.
+  const [neededNow, setNeededNow] = useState(false);
   const [text, setText] = useState(initialText);
   const [target, setTarget] = useState<ListImportTarget>(initialTarget);
   const [rows, setRows] = useState<EditableRow[] | null>(() => (initialText.trim() ? toEditable(initialText) : null));
@@ -100,7 +102,7 @@ export function ListImportFlow({
       if (seen.has(key)) continue;
       seen.set(key, { name, quantity, amount, unit, category: row.category, ...(existingByKey.get(key) ? { mergeWithId: existingByKey.get(key)!.id } : {}) });
     }
-    onSave(target, [...seen.values()], target === 'groceries' ? store : '');
+    onSave(target, [...seen.values()], target === 'groceries' ? store : '', target === 'groceries' && neededNow);
   };
 
   return <BottomSheet title={rows ? 'Check your list' : 'Paste a list'} onClose={onClose}>
@@ -125,6 +127,10 @@ export function ListImportFlow({
         </select>
       </label>}
       {target === 'groceries' && stores.length > 1 && !store && <p className="-mt-2 text-[11px] text-muted-foreground">Food goes to your main grocery store, household things to your household store.</p>}
+      {target === 'groceries' && <label className="flex items-start gap-3 rounded-2xl bg-muted/60 px-3 py-3 text-[13px] font-semibold">
+        <input type="checkbox" checked={neededNow} onChange={(event) => setNeededNow(event.target.checked)} className="mt-0.5 h-5 w-5 shrink-0 accent-[#3E6778]" data-testid="checkbox-list-needed-now"/>
+        <span>We need all of these this week<span className="mt-0.5 block text-[11px] font-normal text-muted-foreground">Leave it off to keep them on the store’s list and swipe through what you need.</span></span>
+      </label>}
       <p className="text-[12px] text-muted-foreground" data-testid="text-list-summary">
         {liveRows.length} {liveRows.length === 1 ? 'item' : 'items'} for your {destination}{mergeCount > 0 ? ` · ${mergeCount} already there, so we’ll add to ${mergeCount === 1 ? 'it' : 'them'}` : ''}.
       </p>

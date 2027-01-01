@@ -1,4 +1,4 @@
-import { guessCategory, itemKeyFor, parseListText, quantityLabel } from './list-import.ts';
+import { guessCategory, itemKeyFor, nameWithQuantity, parseListText, quantityLabel } from './list-import.ts';
 import type { PantryCategory } from './food-history.ts';
 
 /**
@@ -127,10 +127,10 @@ export function addToStoreList<G extends StoreGrocery>(
   const added: string[] = [];
   for (const row of rows) {
     const quantity = quantityLabel(row);
-    const name = quantity ? `${row.name} (${quantity})` : row.name;
+    const name = nameWithQuantity(row.name, quantity);
     const existing = byKey.get(row.key);
     if (existing) {
-      reselect.set(existing.id, { ...existing, name: quantity ? name : existing.name, store, selected: true, checked: false, purchasedAt: undefined });
+      reselect.set(existing.id, { ...existing, name: name !== row.name ? name : existing.name, store, selected: true, checked: false, purchasedAt: undefined });
       added.push(existing.name);
       continue;
     }

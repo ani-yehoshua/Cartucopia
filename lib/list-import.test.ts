@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { combineQuantities, matchExisting, parseListLine, parseListText, quantityLabel, sharedLinkFrom } from './list-import.ts';
+import { combineQuantities, matchExisting, nameWithQuantity, parseListLine, parseListText, quantityLabel, sharedLinkFrom } from './list-import.ts';
 
 const simple = (text: string) => parseListText(text).map((row) => ({ name: row.name, qty: quantityLabel(row), category: row.category }));
 
@@ -78,4 +78,10 @@ test('a name that starts with "a" or "an" keeps its first letter', () => {
   assert.equal(parseListLine('a dozen eggs')?.name, 'Eggs');
   assert.equal(parseListLine('2x milk')?.name, 'Milk');
   assert.equal(parseListLine('1.5kg rice')?.name, 'Rice');
+});
+
+test('Apple Notes checkboxes and line separators are tidied, and a count of one adds nothing to a name', () => {
+  assert.deepEqual(parseListText('\uFFFC Agave\u2028\uFFFCAvocado oil\n▢ Apples').map((row) => row.name), ['Agave', 'Avocado oil', 'Apples']);
+  assert.equal(nameWithQuantity('Agave', '1'), 'Agave');
+  assert.equal(nameWithQuantity('Chicken', '2 lb'), 'Chicken (2 lb)');
 });
