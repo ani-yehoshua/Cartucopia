@@ -10,6 +10,8 @@ export interface MobileBottomTabsProps {
   activeDestination: MobileTabDestination | null;
   /** Optional class names for positioning within a parent shell. */
   className?: string;
+  /** Waiting friend requests: a count badge in the Friends tab's corner. */
+  friendRequests?: number;
 }
 
 const destinations = [
@@ -23,6 +25,7 @@ const destinations = [
 export function MobileBottomTabs({
   activeDestination,
   className = '',
+  friendRequests = 0,
 }: MobileBottomTabsProps) {
   return (
     <nav
@@ -39,9 +42,9 @@ export function MobileBottomTabs({
               <Link
                 href={href}
                 aria-current={active ? 'page' : undefined}
-                aria-label={label}
+                aria-label={id === 'friends' && friendRequests > 0 ? `${label}, ${friendRequests} friend ${friendRequests === 1 ? 'request' : 'requests'} waiting` : label}
                 data-testid={`link-tab-${id}`}
-                className={`group flex min-h-[54px] flex-col items-center justify-center gap-1 rounded-[18px] px-1 text-[10px] font-semibold tracking-[.01em] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3E6778] focus-visible:ring-offset-2 focus-visible:ring-offset-[#FFF8EE] ${
+                className={`group relative flex min-h-[54px] flex-col items-center justify-center gap-1 rounded-[18px] px-1 text-[10px] font-semibold tracking-[.01em] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3E6778] focus-visible:ring-offset-2 focus-visible:ring-offset-[#FFF8EE] ${
                   active
                     ? 'bg-[#1E2F4F] text-[#FFF8EE]'
                     : 'text-[#3E6778] hover:bg-[#E5C48A]/25 hover:text-[#1E2F4F]'
@@ -53,6 +56,15 @@ export function MobileBottomTabs({
                   aria-hidden="true"
                 />
                 <span className="truncate">{label}</span>
+                {id === 'friends' && friendRequests > 0 && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute right-1.5 top-1 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-[#D87163] px-1 text-[10px] font-bold leading-none text-[#FFF8EE] ring-2 ring-[#FFF8EE]"
+                    data-testid="badge-friend-requests"
+                  >
+                    {friendRequests > 9 ? '9+' : friendRequests}
+                  </span>
+                )}
               </Link>
             </li>
           );

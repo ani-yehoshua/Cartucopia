@@ -149,6 +149,8 @@ function SectionHeading({ eyebrow, title, note }: { eyebrow: string; title: stri
   );
 }
 
+type NoticeAt = "circle" | "post" | "feed" | "share" | "challenge";
+
 function Notice({ children, error = false }: { children: string; error?: boolean }) {
   return (
     <p
@@ -201,8 +203,13 @@ export default function FriendsPage({ meals, onSaveRecipe, inviteCode, currentUs
   const [safety, setSafety] = useState<SafetyTarget | null>(null);
   const [reportReason, setReportReason] = useState("");
 
-  const [feedback, setFeedback] = useState("");
-  const [errorMessage, setErrorMessage] = useState("");
+  // Each card shows its own result, right under the button that was pressed.
+  const [notice, setNotice] = useState<{ at: NoticeAt; text: string; error: boolean } | null>(null);
+  const noticeAt = useRef<NoticeAt>("circle");
+  const setFeedback = (text: string) => setNotice(text ? { at: noticeAt.current, text, error: false } : null);
+  const setErrorMessage = (text: string) => setNotice(text ? { at: noticeAt.current, text, error: true } : null);
+  const noticeFor = (at: NoticeAt) => notice?.at === at ? <div className="mt-3"><Notice error={notice.error}>{notice.text}</Notice></div> : null;
+  const [displayNameDraft, setDisplayNameDraft] = useState<string | null>(null);
   const [inviteCodeInput, setInviteCodeInput] = useState(inviteCode ?? "");
   const [inviteLink, setInviteLink] = useState("");
   const [copied, setCopied] = useState(false);
@@ -246,7 +253,7 @@ export default function FriendsPage({ meals, onSaveRecipe, inviteCode, currentUs
       },
       onError: (error) => setErrorMessage(friendlyError(error)),
     },
-  ));
+  ), "feed");
   const removeMealPost = (postId: string) => {
     if (!window.confirm("Delete this meal post and its photo? Comments and reactions will also be removed.")) return;
     runAction(() => deletePost.mutate({ postId }, {
@@ -259,7 +266,7 @@ export default function FriendsPage({ meals, onSaveRecipe, inviteCode, currentUs
         refreshFeed();
       },
       onError: (error) => setErrorMessage(friendlyError(error)),
-    }));
+    }), "feed");
   };
   const openSafety = (target: SafetyTarget) => {
     setReportReason("");
@@ -276,13 +283,13 @@ export default function FriendsPage({ meals, onSaveRecipe, inviteCode, currentUs
       },
       onError: (error) => setErrorMessage(friendlyError(error)),
     },
-  ));
+  ), target.kind === "account" ? "circle" : "feed");
   const block = (target: SafetyTarget) => {
     if (!window.confirm(`Block ${handle(target)}? You’ll stop being friends, and neither of you will see the other’s posts, comments or recipes, or be able to find each other.`)) return;
     runAction(() => blockFriend.mutate({ data: { userId: target.userId } }, {
       onSuccess: () => { setSafety(null); setFeedback(`${handle(target)} is blocked.`); refreshFriends(); },
       onError: (error) => setErrorMessage(friendlyError(error)),
-    }));
+    }), target.kind === "account" ? "circle" : "feed");
   };
   const unfriend = (userId: string, message: string, confirmText?: string) => {
     if (confirmText && !window.confirm(confirmText)) return;
@@ -296,7 +303,7 @@ export default function FriendsPage({ meals, onSaveRecipe, inviteCode, currentUs
     runAction(() => deleteComment.mutate({ postId, commentId }, {
       onSuccess: () => { setFeedback("The comment was deleted."); refreshFeed(); },
       onError: (error) => setErrorMessage(friendlyError(error)),
-    }));
+    }), "feed");
   };
   const safetyPanel = (target: SafetyTarget) => {
     if (safety?.kind !== target.kind || safety.targetId !== target.targetId) return null;
@@ -319,9 +326,9 @@ export default function FriendsPage({ meals, onSaveRecipe, inviteCode, currentUs
     );
   };
   const refreshChallenges = () => void queryClient.invalidateQueries({ queryKey: getGetFriendChallengesQueryKey() });
-  const runAction = (action: () => void) => {
-    setFeedback("");
-    setErrorMessage("");
+  const runAction = (action: () => void, at: NoticeAt = "circle") => {
+    noticeAt.current = at;
+    setNotice(null);
     action();
   };
   const acceptCode = () => runAction(() => acceptInvite.mutate(
@@ -332,6 +339,7 @@ export default function FriendsPage({ meals, onSaveRecipe, inviteCode, currentUs
 
   const selectPhoto = (file?: File) => {
     if (!file) return;
+    noticeAt.current = "post";
     if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
       setErrorMessage("Choose a JPG, PNG, or WebP photo.");
       return;
@@ -346,10 +354,9 @@ export default function FriendsPage({ meals, onSaveRecipe, inviteCode, currentUs
   };
 
   const publishPost = async () => {
+    noticeAt.current = "post";
     if (!photo) { setErrorMessage("Add a meal photo before sharing."); return; }
-    if (!selectedMealId) { setErrorMessage("Link this moment to one of your recipes."); return; }
-    setErrorMessage("");
-    setFeedback("");
+    setNotice(null);
     try {
       const upload = await requestUpload.mutateAsync({
         data: { name: photo.name, size: photo.size, contentType: photo.type as "image/jpeg" | "image/png" | "image/webp" },
@@ -361,7 +368,7 @@ export default function FriendsPage({ meals, onSaveRecipe, inviteCode, currentUs
       });
       if (!result.ok) throw new Error("The photo upload didn’t finish. Please try again.");
       await createPost.mutateAsync({
-        data: { caption: postCaption.trim(), mediaUploadId: upload.uploadId, recipeId: selectedMealId },
+        data: { caption: postCaption.trim(), mediaUploadId: upload.uploadId, recipeId: selectedMealId || null },
       });
       setFeedback("Your meal is in the friends-only feed.");
       setPostCaption("");
@@ -384,6 +391,15 @@ export default function FriendsPage({ meals, onSaveRecipe, inviteCode, currentUs
     ));
   };
 
+  const saveDisplayName = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    runAction(() => updateProfile.mutate(
+      { data: { displayName: (displayNameDraft ?? "").trim() } },
+      { onSuccess: () => { setDisplayNameDraft(null); setFeedback("Your display name is saved."); void queryClient.invalidateQueries({ queryKey: getGetFriendProfileQueryKey() }); },
+        onError: (error) => setErrorMessage(friendlyError(error)) },
+    ));
+  };
+
   const challengeCopy = (type: string) =>
     type === "no-waste-week" ? "Use what’s already in the fridge this week." : "Make something from the pantry shelf.";
   const challengesLoading = challengesQuery.isLoading;
@@ -402,7 +418,6 @@ export default function FriendsPage({ meals, onSaveRecipe, inviteCode, currentUs
         </div>
       </section>
 
-      {(feedback || errorMessage) && <div className="mb-5">{errorMessage ? <Notice error>{errorMessage}</Notice> : <Notice>{feedback}</Notice>}</div>}
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1.55fr)_minmax(280px,.8fr)]">
         <div className="space-y-6">
@@ -421,9 +436,18 @@ export default function FriendsPage({ meals, onSaveRecipe, inviteCode, currentUs
                 </div>
               </form>
             ) : (
-              <div className="mb-4 flex items-center justify-between rounded-2xl bg-muted px-4 py-3" data-testid="text-friend-profile">
-                <div><p className="text-[10px] font-bold uppercase tracking-[.14em] text-primary">You’re here as</p><p className="mt-0.5 font-semibold">{profile.displayName} <span className="font-normal text-muted-foreground">@{profile.username}</span></p></div>
-                <span className="grid h-10 w-10 place-items-center rounded-full bg-secondary text-sm font-bold text-foreground">{profile.displayName.slice(0, 1).toUpperCase()}</span>
+<div className="mb-4 rounded-2xl bg-muted px-4 py-3" data-testid="text-friend-profile">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0"><p className="text-[10px] font-bold uppercase tracking-[.14em] text-primary">You’re here as</p><p className="mt-0.5 font-semibold [overflow-wrap:anywhere]">{profile.displayName} <span className="font-normal text-muted-foreground">@{profile.username}</span></p></div>
+                  <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-secondary text-sm font-bold text-foreground">{profile.displayName.slice(0, 1).toUpperCase()}</span>
+                </div>
+                {displayNameDraft === null ? <button type="button" onClick={() => setDisplayNameDraft(profile.chosenDisplayName ?? "")} className="mt-2 text-xs font-semibold text-primary underline" data-testid="button-edit-display-name">{profile.chosenDisplayName ? "Change display name" : "Add a display name"}</button> : (
+                  <form onSubmit={saveDisplayName} className="mt-3">
+                    <label htmlFor="friend-display-name" className="text-xs font-semibold">Display name</label>
+                    <p className="mt-0.5 text-[11px] text-muted-foreground">What friends see next to @{profile.username}. Leave it empty to use your username.</p>
+                    <div className="mt-2 flex gap-2"><input id="friend-display-name" value={displayNameDraft} onChange={(event) => setDisplayNameDraft(event.target.value)} maxLength={40} autoComplete="nickname" placeholder="e.g. Lauren R." className="min-w-0 flex-1 rounded-xl border border-border bg-background px-3 py-2 text-sm outline-none focus:border-primary" data-testid="input-friend-display-name" /><Button type="submit" testId="button-save-display-name" disabled={updateProfile.isPending}>{updateProfile.isPending ? <LoaderCircle className="animate-spin" size={15} /> : <Check size={15} />}Save</Button><Button kind="quiet" testId="button-cancel-display-name" onClick={() => setDisplayNameDraft(null)}>Cancel</Button></div>
+                  </form>
+                )}
               </div>
             )}
 
@@ -451,6 +475,7 @@ export default function FriendsPage({ meals, onSaveRecipe, inviteCode, currentUs
               <label htmlFor="friend-invite-link" className="text-xs font-semibold">Your private invite link</label>
               <div className="mt-2 flex gap-2"><input id="friend-invite-link" value={inviteLink} readOnly className="min-w-0 flex-1 rounded-lg border border-border bg-background px-3 py-2 text-xs" data-testid="input-friend-invite-link" /><Button kind="outline" testId="button-copy-friend-invite" onClick={() => { void navigator.clipboard.writeText(inviteLink); setCopied(true); setFeedback("Invite link copied."); }}>{copied ? <Check size={14} /> : <Copy size={14} />}{copied ? "Copied" : "Copy"}</Button></div>
             </div>}
+            {noticeFor("circle")}
             {(inviteCode || inviteCodeInput) && <div className="mt-4 rounded-2xl border border-border bg-card p-4">
               <label htmlFor="invite-code" className="text-sm font-semibold">Were you invited?</label>
               <div className="mt-2 flex flex-col gap-2 sm:flex-row"><input id="invite-code" value={inviteCodeInput} onChange={(event) => setInviteCodeInput(event.target.value)} placeholder="Paste your invite code" className="min-w-0 flex-1 rounded-xl border border-border bg-background px-3 py-2.5 text-sm" data-testid="input-accept-friend-invite" /><Button testId="button-accept-friend-invite" disabled={inviteCodeInput.trim().length < 16 || acceptInvite.isPending} onClick={acceptCode}>{acceptInvite.isPending ? <LoaderCircle className="animate-spin" size={15} /> : <CheckCircle2 size={15} />}Join their circle</Button></div>
@@ -469,7 +494,7 @@ export default function FriendsPage({ meals, onSaveRecipe, inviteCode, currentUs
           </section>
 
           <section className="rounded-[24px] border border-border bg-card p-5 shadow-sm sm:p-6">
-            <SectionHeading eyebrow="From your kitchen" title="Share a finished meal" note="Post a real photo, then link it to one of your saved recipes." />
+            <SectionHeading eyebrow="From your kitchen" title="Share a finished meal" note="Post a real photo, and link one of your saved recipes if you like." />
             <div className="grid gap-4 sm:grid-cols-[180px_minmax(0,1fr)]">
               <button type="button" onClick={() => photoInput.current?.click()} className="group relative grid min-h-[158px] place-items-center overflow-hidden rounded-2xl border border-dashed border-border bg-sunset-sun-soft text-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" data-testid="button-choose-meal-photo">
                 {photoPreview ? <img src={photoPreview} alt="Selected meal preview" className="absolute inset-0 h-full w-full object-cover" /> : <span className="px-4"><ImagePlus className="mx-auto mb-2 text-primary" size={24} /><span className="block text-sm font-semibold">Add a meal photo</span><span className="mt-1 block text-[11px] text-muted-foreground">JPG, PNG or WebP · up to 8 MB</span></span>}
@@ -477,17 +502,17 @@ export default function FriendsPage({ meals, onSaveRecipe, inviteCode, currentUs
               </button>
               <input ref={photoInput} type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={(event) => selectPhoto(event.target.files?.[0])} data-testid="input-meal-photo" />
               <div className="space-y-3">
-                <label className="block text-xs font-semibold" htmlFor="meal-recipe-select">Recipe from your collection</label>
+                <label className="block text-xs font-semibold" htmlFor="meal-recipe-select">Recipe from your collection <span className="font-normal text-muted-foreground">(optional)</span></label>
                 <select id="meal-recipe-select" value={selectedMealId} onChange={(event) => setSelectedMealId(event.target.value)} className="w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm outline-none focus:border-primary" data-testid="select-meal-recipe">
-                  <option value="">Choose a recipe</option>{meals.map((meal) => <option key={meal.id} value={meal.id}>{meal.name}</option>)}
+                  <option value="">No recipe</option>{meals.map((meal) => <option key={meal.id} value={meal.id}>{meal.name}</option>)}
                 </select>
-                {!meals.length && <p className="text-xs text-muted-foreground">Save a recipe first, then you can attach it to your meal photo.</p>}
                 <label className="block text-xs font-semibold" htmlFor="meal-caption">A little note</label>
                 <textarea id="meal-caption" value={postCaption} onChange={(event) => setPostCaption(event.target.value)} maxLength={500} rows={2} placeholder="How did it turn out?" className="w-full resize-y rounded-xl border border-border bg-background px-3 py-2.5 text-sm outline-none focus:border-primary" data-testid="input-meal-caption" />
                 <div className="flex items-center justify-between gap-3">
                   <span className="text-[11px] text-muted-foreground">Only accepted friends can see this.</span>
-                  <Button testId="button-publish-meal-post" disabled={requestUpload.isPending || createPost.isPending || !meals.length} onClick={publishPost}>{requestUpload.isPending || createPost.isPending ? <LoaderCircle className="animate-spin" size={15} /> : <ArrowUpRight size={15} />}Share meal</Button>
+                  <Button testId="button-publish-meal-post" disabled={requestUpload.isPending || createPost.isPending} onClick={publishPost}>{requestUpload.isPending || createPost.isPending ? <LoaderCircle className="animate-spin" size={15} /> : <ArrowUpRight size={15} />}Share meal</Button>
                 </div>
+                {noticeFor("post")}
               </div>
             </div>
           </section>
@@ -497,6 +522,7 @@ export default function FriendsPage({ meals, onSaveRecipe, inviteCode, currentUs
               <SectionHeading eyebrow="At your friends’ tables" title="The little feed" note="Recent meals and recipes, shared privately with your circle." />
               <span className="mb-5 inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[.13em] text-primary"><ShieldCheck size={13} />Private</span>
             </div>
+            {notice?.at === "feed" && <div className="-mt-2 mb-4"><Notice error={notice.error}>{notice.text}</Notice></div>}
             {feedQuery.isLoading ? <div className="space-y-3"><div className="h-60 animate-pulse rounded-2xl bg-muted" /><div className="h-24 animate-pulse rounded-2xl bg-muted" /></div> : feedQuery.isError ? (
               <div className="rounded-2xl bg-error-soft p-4 text-sm text-destructive"><p>We couldn’t bring in the feed just now.</p><button className="mt-2 underline" onClick={() => feedQuery.refetch()} data-testid="button-retry-feed">Try again</button></div>
             ) : !posts.length && !recipeShares.length ? (
@@ -524,7 +550,7 @@ export default function FriendsPage({ meals, onSaveRecipe, inviteCode, currentUs
                 </form> : post.caption && <p className="px-4 pt-3 text-sm leading-6">{post.caption}</p>}
                 <div className="flex flex-wrap gap-1.5 px-4 pb-2 pt-3">{reactions.map((reaction) => {
                   const found = post.reactions.find((item) => item.emoji === reaction.value);
-                  return <button type="button" key={reaction.value} aria-label={`React ${reaction.label}`} aria-pressed={found?.reactedByMe ?? false} onClick={() => runAction(() => toggleReaction.mutate({ postId: post.id, data: { emoji: reaction.value as MealPostReactionInputEmoji } }, { onSuccess: refreshFeed, onError: (error) => setErrorMessage(friendlyError(error)) }))} className={cx("inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition hover:-translate-y-0.5", found?.reactedByMe ? "border-sunset-coral bg-sunset-coral-soft text-foreground" : "border-secondary bg-sunset-cream text-success")} data-testid={`button-react-${post.id}-${encodeURIComponent(reaction.value)}`}>{reaction.icon}<span>{found?.count ?? 0}</span></button>;
+                  return <button type="button" key={reaction.value} aria-label={`React ${reaction.label}`} aria-pressed={found?.reactedByMe ?? false} onClick={() => runAction(() => toggleReaction.mutate({ postId: post.id, data: { emoji: reaction.value as MealPostReactionInputEmoji } }, { onSuccess: refreshFeed, onError: (error) => setErrorMessage(friendlyError(error)) }), "feed")} className={cx("inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition hover:-translate-y-0.5", found?.reactedByMe ? "border-sunset-coral bg-sunset-coral-soft text-foreground" : "border-secondary bg-sunset-cream text-success")} data-testid={`button-react-${post.id}-${encodeURIComponent(reaction.value)}`}>{reaction.icon}<span>{found?.count ?? 0}</span></button>;
                 })}</div>
                 {post.comments.length > 0 && <div className="space-y-2 border-t border-border px-4 py-3">{post.comments.map((comment) => {
                   const target: SafetyTarget = { kind: "comment", targetId: comment.id, userId: comment.authorUserId, name: comment.authorDisplayName, username: comment.authorUsername };
@@ -538,7 +564,7 @@ export default function FriendsPage({ meals, onSaveRecipe, inviteCode, currentUs
                     {safetyPanel(target)}
                   </div>;
                 })}</div>}
-                <form onSubmit={(event) => { event.preventDefault(); const text = (commentDrafts[post.id] ?? "").trim(); if (!text) return; runAction(() => addComment.mutate({ postId: post.id, data: { text } }, { onSuccess: () => { setCommentDrafts((drafts) => ({ ...drafts, [post.id]: "" })); refreshFeed(); setFeedback("Your comment was added."); }, onError: (error) => setErrorMessage(friendlyError(error)) })); }} className="flex gap-2 border-t border-border p-3.5">
+                <form onSubmit={(event) => { event.preventDefault(); const text = (commentDrafts[post.id] ?? "").trim(); if (!text) return; runAction(() => addComment.mutate({ postId: post.id, data: { text } }, { onSuccess: () => { setCommentDrafts((drafts) => ({ ...drafts, [post.id]: "" })); refreshFeed(); setFeedback("Your comment was added."); }, onError: (error) => setErrorMessage(friendlyError(error)) }), "feed"); }} className="flex gap-2 border-t border-border p-3.5">
                   <input value={commentDrafts[post.id] ?? ""} onChange={(event) => setCommentDrafts((drafts) => ({ ...drafts, [post.id]: event.target.value }))} maxLength={500} placeholder="Leave a kind note…" aria-label={`Comment on ${post.authorDisplayName}'s meal`} className="min-w-0 flex-1 rounded-full border border-border bg-background px-4 py-2 text-xs outline-none focus:border-primary" data-testid={`input-comment-${post.id}`} />
                   <button type="submit" aria-label="Send comment" disabled={addComment.isPending} className="grid h-9 w-9 place-items-center rounded-full bg-primary text-primary-foreground disabled:opacity-50" data-testid={`button-comment-${post.id}`}><MessageCircle size={15} /></button>
                 </form>
@@ -551,7 +577,7 @@ export default function FriendsPage({ meals, onSaveRecipe, inviteCode, currentUs
                   onSaveRecipe({ ...saved.recipe, sharedBy: { username: saved.sharedByUsername, displayName: saved.sharedByDisplayName } });
                   setFeedback(`${saved.recipe.name} was saved to your recipes.`);
                   refreshFeed();
-                }, onError: (error) => setErrorMessage(friendlyError(error)) }))}><Plus size={14} />Save recipe</Button>}
+                }, onError: (error) => setErrorMessage(friendlyError(error)) }), "feed")}><Plus size={14} />Save recipe</Button>}
               </article>)}
             </div>}
           </section>
@@ -566,7 +592,8 @@ export default function FriendsPage({ meals, onSaveRecipe, inviteCode, currentUs
                 <select id="share-friend" value={recipientId} onChange={(event) => setRecipientId(event.target.value)} className="w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm" data-testid="select-recipe-recipient"><option value="">Choose a friend</option>{acceptedFriends.map((friend) => <option key={friend.userId} value={friend.userId}>{friend.displayName} (@{friend.username})</option>)}</select>
                 <label className="block text-xs font-semibold" htmlFor="share-recipe">Your recipe</label>
                 <select id="share-recipe" value={recipeId} onChange={(event) => setRecipeId(event.target.value)} className="w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm" data-testid="select-share-recipe"><option value="">Choose a recipe</option>{meals.map((meal) => <option key={meal.id} value={meal.id}>{meal.name}</option>)}</select>
-                <Button testId="button-share-recipe" disabled={!recipientId || !recipeId || shareRecipe.isPending} onClick={() => runAction(() => shareRecipe.mutate({ data: { recipientUserId: recipientId, recipeId } }, { onSuccess: () => { setFeedback("Recipe sent privately."); setRecipientId(""); setRecipeId(""); refreshFeed(); }, onError: (error) => setErrorMessage(friendlyError(error)) }))}>{shareRecipe.isPending ? <LoaderCircle className="animate-spin" size={15} /> : <ArrowUpRight size={15} />}Send recipe</Button>
+                <Button testId="button-share-recipe" disabled={!recipientId || !recipeId || shareRecipe.isPending} onClick={() => runAction(() => shareRecipe.mutate({ data: { recipientUserId: recipientId, recipeId } }, { onSuccess: () => { setFeedback("Recipe sent privately."); setRecipientId(""); setRecipeId(""); refreshFeed(); }, onError: (error) => setErrorMessage(friendlyError(error)) }), "share")}>{shareRecipe.isPending ? <LoaderCircle className="animate-spin" size={15} /> : <ArrowUpRight size={15} />}Send recipe</Button>
+                {noticeFor("share")}
               </div>
             )}
           </section>
@@ -581,7 +608,8 @@ export default function FriendsPage({ meals, onSaveRecipe, inviteCode, currentUs
               const selected = challengeFriends.includes(friend.userId);
               return <button type="button" key={friend.userId} aria-pressed={selected} onClick={() => setChallengeFriends((ids) => selected ? ids.filter((id) => id !== friend.userId) : [...ids, friend.userId])} className={cx("rounded-full border px-3 py-1.5 text-xs", selected ? "border-primary bg-primary/10 text-foreground" : "border-border bg-card text-muted-foreground")} data-testid={`button-select-challenge-friend-${friend.userId}`}>{selected && <Check className="mr-1 inline" size={12} />}{friend.displayName}</button>;
             })}</div></div>}
-            <Button kind="outline" testId="button-create-friend-challenge" disabled={createChallenge.isPending || !acceptedFriends.length || !challengeFriends.length} onClick={() => runAction(() => createChallenge.mutate({ data: { type: challengeType, participantUserIds: challengeFriends } }, { onSuccess: () => { setFeedback("Your challenge is underway."); setChallengeFriends([]); refreshChallenges(); }, onError: (error) => setErrorMessage(friendlyError(error)) }))} ><Sparkles size={14} />Start with friends</Button>
+            <div className="mt-4"><Button kind="outline" testId="button-create-friend-challenge" disabled={createChallenge.isPending || !acceptedFriends.length || !challengeFriends.length} onClick={() => runAction(() => createChallenge.mutate({ data: { type: challengeType, participantUserIds: challengeFriends } }, { onSuccess: () => { setFeedback("Your challenge is underway."); setChallengeFriends([]); refreshChallenges(); }, onError: (error) => setErrorMessage(friendlyError(error)) }), "challenge")} ><Sparkles size={14} />Start with friends</Button></div>
+            {noticeFor("challenge")}
             {!acceptedFriends.length && <p className="mt-2 text-[11px] text-muted-foreground">Connect with a friend first to start a challenge.</p>}
             {challengesLoading ? <div className="mt-4 h-24 animate-pulse rounded-2xl bg-muted" /> : challengesQuery.isError ? <div className="mt-4 rounded-xl bg-error-soft p-3 text-xs text-destructive"><p>Challenges didn’t load.</p><button className="mt-1 underline" onClick={() => challengesQuery.refetch()} data-testid="button-retry-challenges">Try again</button></div> : challenges.length ? <div className="mt-4 space-y-3">
               {challenges.map((challenge) => {
@@ -590,7 +618,7 @@ export default function FriendsPage({ meals, onSaveRecipe, inviteCode, currentUs
                 return <article key={challenge.id} className="rounded-2xl border border-border bg-sunset-sun-soft p-4" data-testid={`card-friend-challenge-${challenge.id}`}>
                   <div className="flex items-start justify-between gap-2"><div><h3 className="font-serif text-lg">{challenge.title}</h3><p className="mt-0.5 text-[11px] text-muted-foreground">{challengeCopy(challenge.type)} · {dateLabel(challenge.startsOn)}–{dateLabel(challenge.endsOn)}</p></div><span className="grid h-8 w-8 place-items-center rounded-xl bg-secondary text-foreground"><Sparkles size={15} /></span></div>
                   <div className="mt-3 space-y-1.5">{challenge.participants.map((participant) => <div key={participant.userId} className="flex items-center justify-between text-xs" data-testid={`row-challenge-participant-${challenge.id}-${participant.userId}`}><span className="text-foreground">{participant.displayName}</span><span className="font-semibold text-primary">{participant.progress} {challenge.type === "no-waste-week" ? "meals" : "uses"}</span></div>)}</div>
-                  {joined ? <Button kind="quiet" testId={`button-log-challenge-progress-${challenge.id}`} disabled={logProgress.isPending} onClick={() => runAction(() => logProgress.mutate({ challengeId: challenge.id, data: { increment: 1 } }, { onSuccess: () => { setFeedback("A small win, counted."); refreshChallenges(); }, onError: (error) => setErrorMessage(friendlyError(error)) }))}><Plus size={14} />Log one win <span className="text-xs text-muted-foreground">({myProgress})</span></Button> : <Button kind="outline" testId={`button-join-challenge-${challenge.id}`} disabled={joinChallenge.isPending} onClick={() => runAction(() => joinChallenge.mutate({ challengeId: challenge.id }, { onSuccess: () => { setFeedback("You joined the challenge."); refreshChallenges(); }, onError: (error) => setErrorMessage(friendlyError(error)) }))}><UsersRound size={14} />Join challenge</Button>}
+                  {joined ? <Button kind="quiet" testId={`button-log-challenge-progress-${challenge.id}`} disabled={logProgress.isPending} onClick={() => runAction(() => logProgress.mutate({ challengeId: challenge.id, data: { increment: 1 } }, { onSuccess: () => { setFeedback("A small win, counted."); refreshChallenges(); }, onError: (error) => setErrorMessage(friendlyError(error)) }), "challenge")}><Plus size={14} />Log one win <span className="text-xs text-muted-foreground">({myProgress})</span></Button> : <Button kind="outline" testId={`button-join-challenge-${challenge.id}`} disabled={joinChallenge.isPending} onClick={() => runAction(() => joinChallenge.mutate({ challengeId: challenge.id }, { onSuccess: () => { setFeedback("You joined the challenge."); refreshChallenges(); }, onError: (error) => setErrorMessage(friendlyError(error)) }), "challenge")}><UsersRound size={14} />Join challenge</Button>}
                 </article>;
               })}
             </div> : <div className="mt-4 rounded-2xl border border-dashed border-border px-4 py-5 text-center"><p className="font-serif text-lg">No challenges yet.</p><p className="mt-1 text-xs leading-5 text-muted-foreground">Start one with your friends, or join when someone invites you.</p></div>}

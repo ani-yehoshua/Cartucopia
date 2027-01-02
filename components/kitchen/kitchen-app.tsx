@@ -14,7 +14,7 @@ import {
   deleteReceiptUpload, getGetHouseholdQueryKey, getGetHouseholdStateQueryKey,
   useCreateHousehold, useCreateHouseholdInvite, useGetHousehold, useGetHouseholdState,
   useJoinHousehold, useScanPantryPhoto, useSuggestMeals, useRemixPlannedMeal,
-  useUpdateHouseholdState,
+  useUpdateHouseholdState, useGetFriendProfile, useGetFriends,
 } from '@/lib/api/client';
 import type { AuthUser, HouseholdStateData, HouseholdSummary } from '@/lib/api/client';
 import { useAuth } from '@/lib/auth/use-auth';
@@ -598,6 +598,10 @@ function AppShell({ children, ...householdBarProps }: { children: ReactNode } & 
     { href: '/spending', label: 'Spending', icon: <ReceiptText size={17} /> },
     { href: '/recap', label: 'Your recap', icon: <Sparkles size={17} /> },
   ];
+  // Friend requests waiting for this person, unless they turned the in-app badge off (Account → Friend requests).
+  const friendProfile = useGetFriendProfile({ query: { staleTime: 60_000 } });
+  const friendConnections = useGetFriends({ query: { refetchInterval: 60_000, refetchOnWindowFocus: true } });
+  const friendRequests = friendProfile.data?.friendRequestsInApp === false ? 0 : (friendConnections.data?.connections ?? []).filter(connection => connection.status === 'pending_incoming').length;
   const activeDestination = path === '/account' ? null : path === '/together' ? 'swipe' : path === '/pantry' ? 'pantry' : path === '/meals' ? 'meals' : path === '/friends' ? 'friends' : 'home';
   return <div className="min-h-[100dvh] text-foreground">
     <div className="grain" />
@@ -608,7 +612,7 @@ function AppShell({ children, ...householdBarProps }: { children: ReactNode } & 
       </Link>
       <div className="mb-3 px-3 text-[10px] font-bold uppercase tracking-[.18em] opacity-45">Your kitchen</div>
       <nav className="space-y-1">
-        {primaryNav.map(item => <Link key={item.href} href={item.href} data-testid={`link-nav-${item.label.toLowerCase()}`} className={`flex items-center gap-3 rounded-xl px-3 py-3 text-[14px] transition-colors ${path === item.href ? 'bg-sidebar-accent text-sidebar-primary' : 'text-sidebar-foreground/75 hover:bg-sidebar-accent hover:text-sidebar-foreground'}`}>{item.icon}{item.label}{path === item.href && <span className="ml-auto h-1.5 w-1.5 rounded-full bg-sidebar-primary" />}</Link>)}
+        {primaryNav.map(item => <Link key={item.href} href={item.href} data-testid={`link-nav-${item.label.toLowerCase()}`} className={`flex items-center gap-3 rounded-xl px-3 py-3 text-[14px] transition-colors ${path === item.href ? 'bg-sidebar-accent text-sidebar-primary' : 'text-sidebar-foreground/75 hover:bg-sidebar-accent hover:text-sidebar-foreground'}`}>{item.icon}{item.label}{item.href === '/friends' && friendRequests > 0 ? <span className="ml-auto grid h-5 min-w-5 place-items-center rounded-full bg-sunset-coral px-1.5 text-[10px] font-bold text-white" aria-label={`${friendRequests} friend ${friendRequests === 1 ? 'request' : 'requests'} waiting`} data-testid="badge-nav-friend-requests">{friendRequests > 9 ? '9+' : friendRequests}</span> : path === item.href && <span className="ml-auto h-1.5 w-1.5 rounded-full bg-sidebar-primary" />}</Link>)}
       </nav>
       <div className="mb-3 mt-7 px-3 text-[10px] font-bold uppercase tracking-[.18em] opacity-45">More</div>
       <nav className="space-y-1">
@@ -631,7 +635,7 @@ function AppShell({ children, ...householdBarProps }: { children: ReactNode } & 
         {children}
       </div>
     </main>
-    <MobileBottomTabs activeDestination={activeDestination} className="md:hidden"/>
+    <MobileBottomTabs activeDestination={activeDestination} friendRequests={friendRequests} className="md:hidden"/>
   </div>;
 }
 

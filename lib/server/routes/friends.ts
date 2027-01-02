@@ -1,7 +1,7 @@
 import "server-only";
-import { route } from "@/lib/server/http";
+import { route, type ApiRequest } from "@/lib/server/http";
 import { createHash, randomBytes } from "node:crypto";
-import { and, eq, or, sql, inArray } from "drizzle-orm";
+import { and, eq, or, sql, inArray, isNull, lt } from "drizzle-orm";
 import {
   AcceptFriendInviteBody,
   AcceptFriendInviteResponse,
@@ -39,6 +39,8 @@ import {
 } from "@/lib/server/db";
 import { acceptedFriendIds, canAccessUserContent, isBlockedBetween, requireUserId } from "@/lib/server/friend-access";
 import { displayNameFor, normalizeUsername } from "@/lib/server/friend-policy";
+import { friendRequestEmail, sendEmail } from "@/lib/server/email";
+import { siteOrigin } from "@/lib/server/site-origin";
 
 const FRIEND_INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -132,6 +134,20 @@ async function serializeChallenge(challengeId: string) {
   };
 }
 
+/** One friend-request email per person per 12 hours, so sending and cancelling can't flood an inbox. */
+const FRIEND_REQUEST_EMAIL_GAP_MS = 12 * 60 * 60 * 1000;
+
+function profileFor(user: typeof usersTable.$inferSelect) {
+  return {
+    username: user.username,
+    displayName: displayNameFor(user),
+    profileImageUrl: user.profileImageUrl,
+    chosenDisplayName: user.displayName?.trim() || null,
+    friendRequestsInApp: user.friendRequestsInApp,
+    friendRequestsEmail: user.friendRequestsEmail,
+  };
+}
+
 export const getFriendProfile = route(async (req, res): Promise<void> => {
   const userId = requireUserId(req, res);
   if (!userId) return;
@@ -140,11 +156,7 @@ export const getFriendProfile = route(async (req, res): Promise<void> => {
     res.status(404).json({ error: "Your account profile could not be found." });
     return;
   }
-  res.json(GetFriendProfileResponse.parse({
-    username: user.username,
-    displayName: displayNameFor(user),
-    profileImageUrl: user.profileImageUrl,
-  }));
+  res.json(GetFriendProfileResponse.parse(profileFor(user)));
 });
 
 export const updateFriendProfile = route(async (req, res): Promise<void> => {
@@ -152,30 +164,54 @@ export const updateFriendProfile = route(async (req, res): Promise<void> => {
   if (!userId) return;
   const parsed = UpdateFriendProfileBody.safeParse(req.body);
   if (!parsed.success) {
-    res.status(400).json({ error: "Choose a username with 3–24 letters, numbers, or underscores." });
+    const usernameIssue = parsed.error.issues.some((issue) => issue.path[0] === "username");
+    res.status(400).json({ error: usernameIssue ? "Choose a username with 3–24 letters, numbers, or underscores." : "Keep your display name to 40 characters." });
     return;
   }
-  const username = normalizeUsername(parsed.data.username);
+  const { username, displayName, friendRequestsInApp, friendRequestsEmail } = parsed.data;
+  const changes: Partial<typeof usersTable.$inferInsert> = { updatedAt: new Date() };
+  if (username !== undefined) changes.username = normalizeUsername(username);
+  if (displayName !== undefined) changes.displayName = displayName.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim() || null;
+  if (friendRequestsInApp !== undefined) changes.friendRequestsInApp = friendRequestsInApp;
+  if (friendRequestsEmail !== undefined) changes.friendRequestsEmail = friendRequestsEmail;
   try {
     const [user] = await db
       .update(usersTable)
-      .set({ username, updatedAt: new Date() })
+      .set(changes)
       .where(eq(usersTable.id, userId))
       .returning();
-    res.json(UpdateFriendProfileResponse.parse({
-      username: user.username,
-      displayName: displayNameFor(user),
-      profileImageUrl: user.profileImageUrl,
-    }));
+    res.json(UpdateFriendProfileResponse.parse(profileFor(user)));
   } catch (error) {
     if (isUniqueViolation(error)) {
       res.status(409).json({ error: "That username is already taken. Try another one." });
       return;
     }
     req.log.error({ err: error }, "Friend profile update failed");
-    res.status(500).json({ error: "We couldn't save your username just now." });
+    res.status(500).json({ error: "We couldn't save your friend profile just now." });
   }
 });
+
+/** Emails the recipient about a new request if they want that, at most once per 12 hours. Never blocks the request. */
+async function emailFriendRequest(req: ApiRequest, sender: typeof usersTable.$inferSelect, recipient: typeof usersTable.$inferSelect) {
+  if (!recipient.friendRequestsEmail || !recipient.email) return;
+  try {
+    const cutoff = new Date(Date.now() - FRIEND_REQUEST_EMAIL_GAP_MS);
+    // Claim the slot first, so two requests at once send one email.
+    const claimed = await db
+      .update(usersTable)
+      .set({ friendRequestEmailedAt: new Date() })
+      .where(and(eq(usersTable.id, recipient.id), or(isNull(usersTable.friendRequestEmailedAt), lt(usersTable.friendRequestEmailedAt, cutoff))))
+      .returning({ id: usersTable.id });
+    if (!claimed.length) return;
+    const message = friendRequestEmail({ from: displayNameFor(sender), username: sender.username ?? "", url: `${siteOrigin(req)}/friends` });
+    const result = await sendEmail({ to: recipient.email, ...message });
+    if (result !== "sent") {
+      await db.update(usersTable).set({ friendRequestEmailedAt: recipient.friendRequestEmailedAt }).where(eq(usersTable.id, recipient.id));
+    }
+  } catch (error) {
+    req.log.error({ err: error }, "Friend request email failed");
+  }
+}
 
 export const searchFriendByUsername = route(async (req, res): Promise<void> => {
   const userId = requireUserId(req, res);
@@ -281,6 +317,8 @@ export const sendFriendRequest = route(async (req, res): Promise<void> => {
       .insert(friendConnectionsTable)
       .values({ requesterUserId: userId, recipientUserId: target.id })
       .returning();
+    const [sender] = await db.select().from(usersTable).where(eq(usersTable.id, userId)).limit(1);
+    if (sender) await emailFriendRequest(req, sender, target);
     res.status(201).json(SendFriendRequestResponse.parse(
       serializeConnection(created, target, userId),
     ));

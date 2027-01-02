@@ -24,12 +24,14 @@ export function normalizeUsername(value: string): string {
 }
 
 export function displayNameFor(user: {
+  displayName?: string | null;
   firstName?: string | null;
   lastName?: string | null;
   email?: string | null;
   username?: string | null;
 }): string {
-  return [user.firstName, user.lastName].filter(Boolean).join(" ") ||
+  return user.displayName?.trim() ||
+    [user.firstName, user.lastName].filter(Boolean).join(" ") ||
     user.username ||
     user.email?.split("@")[0] ||
     "Home cook";

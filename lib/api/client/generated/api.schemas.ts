@@ -600,6 +600,15 @@ export interface FriendProfile {
   displayName: string;
   /** @nullable */
   profileImageUrl: string | null;
+  /**
+   * The display name this person picked; null when friends see their name or username instead.
+   * @nullable
+   */
+  chosenDisplayName: string | null;
+  /** Show a badge on the Friends tab for waiting requests. */
+  friendRequestsInApp: boolean;
+  /** Email this person when someone sends a friend request. */
+  friendRequestsEmail: boolean;
 }
 
 export interface FriendProfileUpdate {
@@ -608,7 +617,14 @@ export interface FriendProfileUpdate {
    * @maxLength 24
    * @pattern ^[a-zA-Z0-9_]+$
    */
-  username: string;
+  username?: string;
+  /**
+   * An empty string clears it.
+   * @maxLength 40
+   */
+  displayName?: string;
+  friendRequestsInApp?: boolean;
+  friendRequestsEmail?: boolean;
 }
 
 export interface FriendAccount {

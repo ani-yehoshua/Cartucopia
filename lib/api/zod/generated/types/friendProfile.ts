@@ -12,4 +12,13 @@ export interface FriendProfile {
   displayName: string;
   /** @nullable */
   profileImageUrl: string | null;
+  /**
+   * The display name this person picked; null when friends see their name or username instead.
+   * @nullable
+   */
+  chosenDisplayName: string | null;
+  /** Show a badge on the Friends tab for waiting requests. */
+  friendRequestsInApp: boolean;
+  /** Email this person when someone sends a friend request. */
+  friendRequestsEmail: boolean;
 }

@@ -2,8 +2,9 @@
 
 import { hasAiConsent, isNativeApp, setAiConsent, webOrigin } from '@/lib/platform';
 import { type FormEvent, useState } from 'react';
-import { AlertTriangle, LogOut, Mail, Sparkles, Trash2, UserRound, UsersRound } from 'lucide-react';
-import { useDeleteAccount } from '@/lib/api/client';
+import { AlertTriangle, Bell, LogOut, Mail, Sparkles, Trash2, UserRound, UsersRound } from 'lucide-react';
+import { getGetFriendProfileQueryKey, useDeleteAccount, useGetFriendProfile, useUpdateFriendProfile, type FriendProfile } from '@/lib/api/client';
+import { useQueryClient } from '@tanstack/react-query';
 import type { AuthUser, HouseholdSummary } from '@/lib/api/client';
 import { supabase } from '@/lib/supabase/client';
 import { revealOnMount } from '@/lib/viewport';
@@ -30,6 +31,21 @@ export default function AccountPage({ user, household, onSignOut }: { user: Auth
   const [deleteError, setDeleteError] = useState('');
   const [aiAllowed, setAiAllowed] = useState(() => isNativeApp && hasAiConsent());
   const deleteAccount = useDeleteAccount();
+  const queryClient = useQueryClient();
+  const friendProfile = useGetFriendProfile();
+  const updateFriendProfile = useUpdateFriendProfile();
+  const [notifyError, setNotifyError] = useState('');
+  // Flip the switch right away; put it back if the save fails.
+  const setFriendNotice = (field: 'friendRequestsInApp' | 'friendRequestsEmail', value: boolean) => {
+    const key = getGetFriendProfileQueryKey();
+    const before = queryClient.getQueryData<FriendProfile>(key);
+    if (before) queryClient.setQueryData<FriendProfile>(key, { ...before, [field]: value });
+    setNotifyError('');
+    updateFriendProfile.mutate({ data: { [field]: value } }, {
+      onSuccess: saved => queryClient.setQueryData(key, saved),
+      onError: () => { if (before) queryClient.setQueryData(key, before); setNotifyError('That didn’t save. Try again in a moment.'); },
+    });
+  };
   const sharedHousehold = household.memberCount > 1;
 
   const changeEmail = async (event: FormEvent) => {
@@ -83,6 +99,17 @@ export default function AccountPage({ user, household, onSignOut }: { user: Auth
         <input type="checkbox" role="switch" checked={aiAllowed} onChange={event => { setAiConsent(event.target.checked); setAiAllowed(event.target.checked); }} className="h-5 w-9 cursor-pointer accent-[#D87163]" data-testid="switch-account-ai"/>
       </label>
     </Card>}
+
+    <Card testId="card-account-friend-requests">
+      <CardTitle icon={<Bell size={18}/>} title="Friend requests" note="How you hear when someone wants to be friends. Turn both off and requests still wait on your Friends tab."/>
+      {friendProfile.isLoading ? <div className="h-20 animate-pulse rounded-2xl bg-muted"/> : friendProfile.isError ? <p role="alert" className="text-[12px] text-destructive">We couldn’t load these settings. <button type="button" className="underline" onClick={() => friendProfile.refetch()}>Try again</button></p> : <div className="divide-y divide-border/60">
+        <label className="flex min-h-12 cursor-pointer items-center justify-between gap-3 text-[13px] text-sunset-denim"><span><span className="block font-bold">In the app</span><span className="block text-[12px] text-muted-foreground">A badge on the Friends tab.</span></span>
+          <input type="checkbox" role="switch" checked={friendProfile.data?.friendRequestsInApp ?? true} onChange={event => setFriendNotice('friendRequestsInApp', event.target.checked)} className="h-5 w-9 cursor-pointer accent-[#D87163]" data-testid="switch-friend-requests-in-app"/></label>
+        <label className="flex min-h-12 cursor-pointer items-center justify-between gap-3 text-[13px] text-sunset-denim"><span><span className="block font-bold">By email</span><span className="block text-[12px] text-muted-foreground">To {user.email ?? 'your email'}, at most one every 12 hours.</span></span>
+          <input type="checkbox" role="switch" checked={friendProfile.data?.friendRequestsEmail ?? true} onChange={event => setFriendNotice('friendRequestsEmail', event.target.checked)} className="h-5 w-9 cursor-pointer accent-[#D87163]" data-testid="switch-friend-requests-email"/></label>
+      </div>}
+      {notifyError && <p role="alert" className="mt-3 rounded-xl bg-destructive/10 px-3 py-2.5 text-[12px] text-destructive" data-testid="status-friend-requests-error">{notifyError}</p>}
+    </Card>
 
     <Card testId="card-account-household">
       <CardTitle icon={<UsersRound size={18}/>} title="Your household" note={sharedHousehold ? `You share ${household.name} with ${household.memberCount - 1 === 1 ? 'one other person' : `${household.memberCount - 1} others`}. Leave it to start your own kitchen or join another.` : `You’re the only one in ${household.name} so far. Leave it to join someone else’s kitchen.`}/>

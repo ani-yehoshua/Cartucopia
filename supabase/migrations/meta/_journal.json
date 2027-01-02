@@ -29,6 +29,13 @@
       "when": 1798325778902,
       "tag": "20261226225618_friend_blocks_and_reports",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798903223913,
+      "tag": "20270102152023_friend_profile_and_notifications",
+      "breakpoints": true
     }
   ]
 }

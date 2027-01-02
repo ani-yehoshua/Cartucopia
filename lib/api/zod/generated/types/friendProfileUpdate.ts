@@ -12,5 +12,12 @@ export interface FriendProfileUpdate {
    * @maxLength 24
    * @pattern ^[a-zA-Z0-9_]+$
    */
-  username: string;
+  username?: string;
+  /**
+   * An empty string clears it.
+   * @maxLength 40
+   */
+  displayName?: string;
+  friendRequestsInApp?: boolean;
+  friendRequestsEmail?: boolean;
 }

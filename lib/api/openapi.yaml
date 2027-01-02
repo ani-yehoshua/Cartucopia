@@ -1884,7 +1884,16 @@ components:
           type: string
         profileImageUrl:
           type: [string, "null"]
-      required: [username, displayName, profileImageUrl]
+        chosenDisplayName:
+          type: [string, "null"]
+          description: The display name this person picked; null when friends see their name or username instead.
+        friendRequestsInApp:
+          type: boolean
+          description: Show a badge on the Friends tab for waiting requests.
+        friendRequestsEmail:
+          type: boolean
+          description: Email this person when someone sends a friend request.
+      required: [username, displayName, profileImageUrl, chosenDisplayName, friendRequestsInApp, friendRequestsEmail]
     FriendProfileUpdate:
       type: object
       properties:
@@ -1893,7 +1902,14 @@ components:
           minLength: 3
           maxLength: 24
           pattern: "^[a-zA-Z0-9_]+$"
-      required: [username]
+        displayName:
+          type: string
+          maxLength: 40
+          description: An empty string clears it.
+        friendRequestsInApp:
+          type: boolean
+        friendRequestsEmail:
+          type: boolean
     FriendSearchResponse:
       type: object
       properties:

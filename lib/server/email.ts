@@ -72,6 +72,39 @@ export function householdInviteEmail({ inviter, householdName, url, expiresAt }:
   return { subject, html, text };
 }
 
+/** Tells someone a friend request is waiting, styled like the household invite. */
+export function friendRequestEmail({ from, username, url }: { from: string; username: string; url: string }) {
+  const who = plain(from) || "Someone";
+  const handle = plain(username);
+  const subject = `${who} wants to be friends on Cartucopia`.slice(0, 160);
+  const text = [
+    `${who}${handle ? ` (@${handle})` : ""} sent you a friend request on Cartucopia.`,
+    "",
+    `See it on your Friends tab: ${url}`,
+    "",
+    "Friends share meal photos and recipes privately with each other. If you don't know them, you can decline or block them there.",
+    "You can turn these emails off under Account → Friend requests.",
+  ].join("\n");
+  const html = `<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>${escapeHtml(subject)}</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&amp;family=Fraunces:opsz,wght@9..144,600;9..144,700&amp;display=swap" /></head>
+<body style="margin:0;padding:0;background-color:#FFF8EE;font-family:'DM Sans',ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;color:#1E2F4F;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="padding:32px 16px"><tr><td align="center">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background-color:#FFFDFA;border:1px solid #EADCC6;border-radius:24px;padding:32px;">
+<tr><td style="padding-bottom:16px"><p style="margin:0;font-size:13px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#3E6778;"><span style="display:inline-block;width:10px;height:10px;border-radius:9999px;background-color:#E5C48A;"></span> <span style="display:inline-block;width:10px;height:10px;border-radius:9999px;background-color:#F08C5B;"></span> <span style="display:inline-block;width:10px;height:10px;border-radius:9999px;background-color:#D87163;margin-right:6px;"></span> Cartucopia</p></td></tr>
+<tr><td style="padding-bottom:16px"><h1 style="margin:0;font-family:'Fraunces',Georgia,'Times New Roman',serif;font-size:28px;font-weight:700;line-height:1.25;color:#1E2F4F;">${escapeHtml(who)} wants to be friends</h1></td></tr>
+<tr><td style="padding-bottom:24px"><p style="margin:0;font-size:16px;line-height:1.6;color:#1E2F4F;"><strong>${escapeHtml(who)}</strong>${handle ? ` (@${escapeHtml(handle)})` : ""} sent you a friend request. Friends share meal photos and recipes privately with each other.</p></td></tr>
+<tr><td align="center" style="padding-bottom:24px"><a href="${escapeHtml(url)}" style="display:inline-block;padding:16px 28px;background-color:#F08C5B;color:#1E2F4F;font-size:16px;font-weight:700;text-decoration:none;border-radius:9999px;">See the request</a></td></tr>
+<tr><td style="border-top:1px solid #EADCC6;padding-top:16px"><p style="margin:0;font-size:12px;line-height:1.5;color:#3E6778;">Don&#8217;t know them? Decline or block them on your Friends tab. You can turn these emails off under Account &#8594; Friend requests.</p></td></tr>
+</table>
+<p style="margin:16px 0 0;font-size:12px;color:#3E6778;">&#169; 2027 Cartucopia</p>
+</td></tr></table>
+</body>
+</html>`;
+  return { subject, html, text };
+}
+
 /** A plain email to the support inbox about a friend report. Kept simple: it's read by the team, not by users. */
 export function contentReportEmail({ reportId, kind, reporter, reported, reportedUserId, reason, snapshot }: {
   reportId: string;

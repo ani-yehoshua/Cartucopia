@@ -1055,6 +1055,18 @@ export const GetFriendProfileResponse = zod.object({
   username: zod.string().nullable(),
   displayName: zod.string(),
   profileImageUrl: zod.string().nullable(),
+  chosenDisplayName: zod
+    .string()
+    .nullable()
+    .describe(
+      "The display name this person picked; null when friends see their name or username instead.",
+    ),
+  friendRequestsInApp: zod
+    .boolean()
+    .describe("Show a badge on the Friends tab for waiting requests."),
+  friendRequestsEmail: zod
+    .boolean()
+    .describe("Email this person when someone sends a friend request."),
 });
 
 /**
@@ -1066,19 +1078,40 @@ export const updateFriendProfileBodyUsernameMax = 24;
 export const updateFriendProfileBodyUsernameRegExp = new RegExp(
   "^[a-zA-Z0-9_]+$",
 );
+export const updateFriendProfileBodyDisplayNameMax = 40;
 
 export const UpdateFriendProfileBody = zod.object({
   username: zod
     .string()
     .min(updateFriendProfileBodyUsernameMin)
     .max(updateFriendProfileBodyUsernameMax)
-    .regex(updateFriendProfileBodyUsernameRegExp),
+    .regex(updateFriendProfileBodyUsernameRegExp)
+    .optional(),
+  displayName: zod
+    .string()
+    .max(updateFriendProfileBodyDisplayNameMax)
+    .optional()
+    .describe("An empty string clears it."),
+  friendRequestsInApp: zod.boolean().optional(),
+  friendRequestsEmail: zod.boolean().optional(),
 });
 
 export const UpdateFriendProfileResponse = zod.object({
   username: zod.string().nullable(),
   displayName: zod.string(),
   profileImageUrl: zod.string().nullable(),
+  chosenDisplayName: zod
+    .string()
+    .nullable()
+    .describe(
+      "The display name this person picked; null when friends see their name or username instead.",
+    ),
+  friendRequestsInApp: zod
+    .boolean()
+    .describe("Show a badge on the Friends tab for waiting requests."),
+  friendRequestsEmail: zod
+    .boolean()
+    .describe("Email this person when someone sends a friend request."),
 });
 
 /**
