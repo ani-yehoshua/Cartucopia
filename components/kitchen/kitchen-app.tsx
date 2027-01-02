@@ -214,7 +214,7 @@ const PASTE_PRICE_GUESS: Record<string, number> = { Produce: 2.5, Dairy: 3.5, Pr
 function applyListImport(data: AppData, target: ListImportTarget, rows: ListImportResultRow[], store = '', neededNow = true): AppData {
   if (target === 'groceries') {
     const byId = new Map(rows.filter(row => row.mergeWithId).map(row => [row.mergeWithId!, row]));
-    const groceries = data.groceries.map(g => byId.has(g.id) ? { ...g, ...(neededNow ? { selected: true, checked: false, purchasedAt: undefined } : {}), ...(store ? { store } : {}) } : g);
+    const groceries = data.groceries.map(g => byId.has(g.id) ? { ...ownGrocery(g), ...(neededNow ? { selected: true, checked: false, purchasedAt: undefined } : {}), ...(store ? { store } : {}) } : g);
     const additions: GroceryChoice[] = rows.filter(row => !row.mergeWithId).map(row => ({
       id: crypto.randomUUID(),
       name: nameWithQuantity(row.name, row.quantity),
@@ -1705,7 +1705,6 @@ function GroceryDeck({data:rawData,setData,store,onStoreChange,onSeeList,embedde
   const [saved]=useState(()=>resumeDeck(store,data.groceries.filter(g=>inGroceryDeck(data,g)&&atStore(g)).map(g=>g.id),new Set(data.groceries.map(g=>g.id))));
   const [deckIds,setDeckIds]=useState(saved.ids);
   const [index,setIndex]=useState(saved.index); const [budgetMode,setBudgetMode]=useState(false);
-  const [duplicateConfirmation,setDuplicateConfirmation]=useState<GroceryChoice|null>(null);
   useEffect(()=>{saveDeck(store,deckIds,index);},[store,deckIds,index]);
   const thisWeek=mondayOf(localDateKey());
   const plannedMeals=currentWeekMeals(data.mealPlan);
@@ -1741,15 +1740,14 @@ function GroceryDeck({data:rawData,setData,store,onStoreChange,onSeeList,embedde
       setIndex(value=>value+1);
     }
   };
-  // The card follows the finger; a yes for something already in the pantry asks first.
+  // The card follows the finger.
   const swapping=useRef<GroceryChoice|null>(null);
   const {ref:cardRef,fling}=useSwipeCard<HTMLDivElement>({
     cardKey:current?.id,
     enabled:Boolean(current),
-    allow:yes=>{
+    allow:()=>{
       const item=swapping.current??current;
       if(!item)return false;
-      if(yes&&needFor(item).alreadyInPantry){swapping.current=null;setDuplicateConfirmation(item);return false;}
       return true;
     },
     onSwipe:yes=>{
@@ -1777,7 +1775,7 @@ function GroceryDeck({data:rawData,setData,store,onStoreChange,onSeeList,embedde
         <div className="absolute -right-14 -top-16 h-44 w-44 rounded-full border-[26px] border-secondary/70"/><span className="relative mx-auto mb-4 grid h-[72px] w-[72px] place-items-center rounded-[24px] bg-card/80 text-primary">{iconFor(iconKeyFor(current.name),34)}</span><span className="relative rounded-full bg-card/70 px-3 py-1 text-[10px] font-bold uppercase tracking-[.15em] text-muted-foreground">{current.category}</span><h3 className="serif relative mt-4 text-[30px] leading-tight">{current.name}</h3>{isNeeded(current)&&<p className="relative mt-2 inline-flex items-center gap-1 rounded-full bg-card/80 px-3 py-1 text-[12px] font-semibold text-primary" data-testid="text-current-on-list"><Check size={12}/> On this week’s list</p>}{receiptPrice(current.name)&&<p className="relative mt-1 text-sm text-muted-foreground">${receiptPrice(current.name)!.lastPrice.toFixed(2)}<span className="ml-1 text-xs text-sunset-ocean" data-testid="text-current-receipt-price">· last receipt</span></p>}
         {currentNeed&&(currentNeed.alreadyInPantry||!currentNeed.noMealUses)&&<div className="relative mt-4 flex flex-wrap justify-center gap-1.5" data-testid="panel-grocery-need-hint">
           {!currentNeed.noMealUses&&<span className="rounded-full bg-card/75 px-3 py-1.5 text-[12px] font-semibold text-primary" data-testid="text-grocery-need-usage">{currentNeed.quantityLabel} · {currentNeed.usageLabel}</span>}
-          {currentNeed.alreadyInPantry&&<span className="rounded-full bg-success-soft px-3 py-1.5 text-[12px] font-semibold text-success" data-testid="notice-already-in-pantry">Already in your pantry</span>}
+          {currentNeed.alreadyInPantry&&<span className="rounded-full bg-success-soft px-3 py-1.5 text-[12px] font-semibold text-success" data-testid="notice-already-in-pantry">On your shelves now</span>}
         </div>}
         <label className="relative mx-auto mt-4 flex max-w-[245px] items-center justify-between gap-3 rounded-full bg-card/70 px-4 py-2 text-xs text-muted-foreground">Buying at <select value={storeOf(current,data.prefs)} onChange={e=>update(current.id,{store:e.target.value})} className="max-w-[140px] bg-transparent text-right font-semibold outline-none" data-testid="select-current-item-store">{storeOptionsFor(data.prefs,storeOf(current,data.prefs)).map(name=><option key={name} value={name}>{name}</option>)}</select></label>
         {budgetMode&&current.cheaperAlternative&&<div className="relative mt-4 flex flex-col items-center gap-2"><span className="inline-flex items-center gap-2 rounded-full bg-warning-soft px-3 py-2 text-xs font-medium text-warning"><ArrowDown size={14}/> A gentler swap: {current.cheaperAlternative}</span><button onClick={acceptCheaperSwap} className="rounded-full border border-warning px-4 py-2 text-xs font-semibold text-warning hover:bg-warning-soft" data-testid="button-accept-budget-swap">Yes, choose the swap</button></div>}
@@ -1792,19 +1790,44 @@ function GroceryDeck({data:rawData,setData,store,onStoreChange,onSeeList,embedde
       <div className="mx-auto mt-5 max-w-[440px] text-left"><QuickAdd store={store} onAdd={(text,target)=>{const result=addTypedGroceries(data,text,target);if(result.added.length)setData(result.data);return result.added;}} testId="quick-add-deck"/></div>
       <div className="mt-5 flex flex-wrap justify-center gap-2"><button onClick={onSeeList} className="rounded-full bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground" data-testid="button-deck-review-list">See the list ({pickedCount})</button>{nextStore&&<button onClick={()=>onStoreChange(nextStore)} className="rounded-full border border-border bg-card px-5 py-3 text-sm font-semibold text-primary" data-testid="button-deck-next-store">Next: {nextStore}</button>}{skippedHere>0&&<button onClick={goAgain} className="rounded-full border border-border bg-card px-5 py-3 text-sm font-semibold text-muted-foreground" data-testid="button-deck-again">Go through {store} again</button>}</div>
     </div>}
-    {duplicateConfirmation&&<Modal title={needFor(duplicateConfirmation).fullyCovered?'Already in your pantry':'Pantry match found'} onClose={()=>setDuplicateConfirmation(null)}><div className="space-y-4"><div className="rounded-2xl bg-success-soft p-4"><p className="text-sm font-semibold">{needFor(duplicateConfirmation).fullyCovered?`You’ve already got enough ${duplicateConfirmation.name} for the meals planned.`:`There’s already ${needFor(duplicateConfirmation).pantryMatches.join(', ')} in your pantry.`}</p><p className="mt-1 text-xs leading-relaxed text-muted-foreground">{needFor(duplicateConfirmation).fullyCovered?'Skipping this duplicate can save a little money and make room for what you need next.':'The planned amount may be different, so you can still add more if the pantry amount will not cover your meals.'}</p></div><div className="flex gap-2"><button onClick={()=>{commitDecision(duplicateConfirmation,false);setDuplicateConfirmation(null);}} className="flex-1 rounded-full border border-border py-3 text-sm font-semibold text-muted-foreground" data-testid="button-skip-duplicate-grocery">{needFor(duplicateConfirmation).fullyCovered?'Skip duplicate':'Skip for now'}</button><button onClick={()=>{commitDecision(duplicateConfirmation,true);setDuplicateConfirmation(null);}} className="flex-1 rounded-full bg-primary py-3 text-sm font-semibold text-primary-foreground" data-testid="button-buy-duplicate-grocery">Add more</button></div></div></Modal>}
   </section>;
 }
 
-/** Used up or tossed, it's still something the household buys: keep it for the deck. */
-function rememberProduct(data:AppData,item:PantryItem):GroceryChoice[]{
-  const key=itemKey(item.name);
-  if(!key||data.groceries.some(g=>itemKey(g.name)===key))return data.groceries;
+/** A shelf item as a line on its store's list: ticked (you have it), so the swipe deck asks before the next run. */
+function productFor(data:AppData,item:PantryItem):GroceryChoice{
   const category=item.category||categoryGuess(item.name);
-  // Back on the list of the store it came from (a receipt's "ALDI #42" is Aldi), else the right store for its shelf.
+  // The store it came from (a receipt's "ALDI #42" is Aldi), else the right store for its shelf.
   const boughtAt=data.purchases.find(trip=>trip.id===item.fromPurchaseId)?.store?.toLocaleLowerCase();
   const store=(boughtAt&&householdStores(data.prefs).find(name=>{const own=name.toLocaleLowerCase();return boughtAt===own||boughtAt.startsWith(`${own} `);}))||storeForNew(data.prefs,category);
-  return [...data.groceries,{id:crypto.randomUUID(),name:item.name,category,priceEstimate:item.paidPrice??item.estimatedCost??PRICE_GUESS[category]??3.5,selected:false,checked:false,store}];
+  return {id:crypto.randomUUID(),name:item.name,category,priceEstimate:item.paidPrice??item.estimatedCost??PRICE_GUESS[category]??3.5,selected:false,checked:false,store};
+}
+/** A built-in starter grocery becomes the household's own once it's on a list, so the list shows it. */
+const ownGrocery=(g:GroceryChoice):GroceryChoice=>STARTER_GROCERY_IDS.has(g.id)?{...g,id:crypto.randomUUID()}:g;
+/**
+ * The shelves and the store lists are one set of items: whatever lands on the
+ * shelves (a receipt, a photo, typed, pasted, a finished trip) is also a line on
+ * its store's list. Returns the same data when nothing was missing.
+ */
+function listShelfItems(data:AppData,shelf:PantryItem[]):AppData{
+  const groceries=[...data.groceries];
+  const byKey=new Map<string,number>();
+  groceries.forEach((g,index)=>{const key=itemKey(g.name);if(key&&!byKey.has(key))byKey.set(key,index);});
+  let changed=false;
+  for(const item of shelf){
+    const key=itemKey(item.name);if(!key)continue;
+    const at=byKey.get(key);
+    if(at!==undefined){
+      const g=groceries[at];
+      if(!onStoreList(data,g)){groceries[at]=ownGrocery(g);changed=true;}
+      continue;
+    }
+    byKey.set(key,groceries.length);groceries.push(productFor(data,item));changed=true;
+  }
+  return changed?{...data,groceries}:data;
+}
+/** Used up or tossed, it's still something the household buys: keep it for the deck. */
+function rememberProduct(data:AppData,item:PantryItem):GroceryChoice[]{
+  return listShelfItems(data,[item]).groceries;
 }
 
 /** Which store's deck to open first: one named in the address, else the first with cards left. */
@@ -2068,7 +2091,11 @@ export function KitchenShell(){
     } catch { /* invite code can still be entered manually */ }
   },[]);
 
-  const updateAppData=useCallback((next:AppData)=>{
+  const updateAppData=useCallback((incoming:AppData)=>{
+    // Anything new on the shelves joins its store's list too.
+    const before=new Set(dataRef.current.pantry.map(item=>item.id));
+    const arrived=incoming.pantry.filter(item=>!before.has(item.id));
+    const next=arrived.length?listShelfItems(incoming,arrived):incoming;
     dataRef.current=next;
     setDataState(next);
     if(hydratedRef.current){
@@ -2301,6 +2328,16 @@ export function KitchenShell(){
       }
     }
   },[household?.id,stateSnapshot,applyRemoteState,hasPendingLocalChanges,localData,localSyncStatus]);
+
+  // Once per household on this phone: shelves stocked before lists and shelves were one set join their lists.
+  useEffect(()=>{
+    if(!isHydrated||!household?.id)return;
+    const key=`${STORAGE}:shelves-listed:${household.id}`;
+    try{if(localStorage.getItem(key))return;localStorage.setItem(key,'1');}catch{return;}
+    const current=dataRef.current;
+    const listed=listShelfItems(current,current.pantry);
+    if(listed!==current)updateAppData(listed);
+  },[isHydrated,household?.id,updateAppData]);
 
   useEffect(()=>{
     if(isHydrated&&stateQuery.isError&&!syncError){
