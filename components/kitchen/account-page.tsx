@@ -2,7 +2,7 @@
 
 import { hasAiConsent, isNativeApp, setAiConsent, webOrigin } from '@/lib/platform';
 import { type FormEvent, useState } from 'react';
-import { AlertTriangle, Bell, LogOut, Mail, Sparkles, Trash2, UserRound, UsersRound } from 'lucide-react';
+import { AlertTriangle, AtSign, Bell, LogOut, Mail, Sparkles, Trash2, UserRound, UsersRound } from 'lucide-react';
 import { getGetFriendProfileQueryKey, useDeleteAccount, useGetFriendProfile, useUpdateFriendProfile, type FriendProfile } from '@/lib/api/client';
 import { useQueryClient } from '@tanstack/react-query';
 import type { AuthUser, HouseholdSummary } from '@/lib/api/client';
@@ -35,6 +35,19 @@ export default function AccountPage({ user, household, onSignOut }: { user: Auth
   const friendProfile = useGetFriendProfile();
   const updateFriendProfile = useUpdateFriendProfile();
   const [notifyError, setNotifyError] = useState('');
+  const [nameDraft, setNameDraft] = useState<string | null>(null);
+  const [nameMessage, setNameMessage] = useState('');
+  const [nameError, setNameError] = useState('');
+  const savedName = friendProfile.data?.chosenDisplayName ?? '';
+  const nameValue = nameDraft ?? savedName;
+  const saveName = (event: FormEvent) => {
+    event.preventDefault();
+    setNameMessage(''); setNameError('');
+    updateFriendProfile.mutate({ data: { displayName: nameValue.trim() } }, {
+      onSuccess: saved => { queryClient.setQueryData(getGetFriendProfileQueryKey(), saved); setNameDraft(null); setNameMessage(saved.chosenDisplayName ? `Friends now see you as “${saved.chosenDisplayName}”.` : 'Cleared. Friends see your username instead.'); },
+      onError: () => setNameError('That didn’t save. Try again in a moment.'),
+    });
+  };
   // Flip the switch right away; put it back if the save fails.
   const setFriendNotice = (field: 'friendRequestsInApp' | 'friendRequestsEmail', value: boolean) => {
     const key = getGetFriendProfileQueryKey();
@@ -79,6 +92,18 @@ export default function AccountPage({ user, household, onSignOut }: { user: Auth
 
   return <div data-testid="page-account">
     <div className="mb-8"><h1 className="serif text-[40px] leading-[1.08] tracking-[-.04em] md:text-[52px]">Your<br className="md:hidden"/> account.</h1><p className="mt-3 max-w-lg text-sm leading-relaxed text-muted-foreground">How you sign in to {household.name}. Your kitchen stays shared; your sign-in stays yours.</p></div>
+
+    <Card testId="card-account-display-name">
+      <CardTitle icon={<AtSign size={18}/>} title="Display name" note={friendProfile.data?.username ? `What friends see next to @${friendProfile.data.username}. Leave it empty to use your username.` : 'What friends see next to your username. Leave it empty to use your username.'}/>
+      <form onSubmit={saveName} className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+        <label className="block min-w-0"><span className="mb-1.5 block text-[11px] font-bold uppercase tracking-[.12em] text-muted-foreground">Display name</span>
+          <input value={nameValue} onChange={event => { setNameDraft(event.target.value); setNameMessage(''); setNameError(''); }} maxLength={40} autoComplete="nickname" placeholder="e.g. Lauren R." disabled={friendProfile.isLoading} className="field" data-testid="input-account-display-name"/>
+        </label>
+        <button type="submit" disabled={updateFriendProfile.isPending || friendProfile.isLoading || nameValue.trim() === savedName} className="bouncy inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground disabled:opacity-60" data-testid="button-account-save-display-name">{updateFriendProfile.isPending ? 'Saving…' : 'Save name'}</button>
+      </form>
+      {nameMessage && <p role="status" className="mt-3 rounded-xl bg-success-soft px-3 py-2.5 text-[12px] leading-relaxed text-success" data-testid="status-account-display-name">{nameMessage}</p>}
+      {nameError && <p role="alert" className="mt-3 rounded-xl bg-destructive/10 px-3 py-2.5 text-[12px] leading-relaxed text-destructive" data-testid="status-account-display-name-error">{nameError}</p>}
+    </Card>
 
     <Card testId="card-account-email">
       <CardTitle icon={<Mail size={18}/>} title="Email" note={`You sign in with a code sent to ${user.email ?? 'your email'}.`}/>

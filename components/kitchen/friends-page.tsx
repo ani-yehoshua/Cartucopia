@@ -1,6 +1,7 @@
 'use client';
 
 import { friendlyApiError } from '@/lib/api-error';
+import { Link } from '@/lib/router';
 import { PrivatePhoto } from "@/components/private-photo";
 import { webOrigin } from "@/lib/platform";
 import { useMemo, useRef, useState } from "react";
@@ -209,7 +210,6 @@ export default function FriendsPage({ meals, onSaveRecipe, inviteCode, currentUs
   const setFeedback = (text: string) => setNotice(text ? { at: noticeAt.current, text, error: false } : null);
   const setErrorMessage = (text: string) => setNotice(text ? { at: noticeAt.current, text, error: true } : null);
   const noticeFor = (at: NoticeAt) => notice?.at === at ? <div className="mt-3"><Notice error={notice.error}>{notice.text}</Notice></div> : null;
-  const [displayNameDraft, setDisplayNameDraft] = useState<string | null>(null);
   const [inviteCodeInput, setInviteCodeInput] = useState(inviteCode ?? "");
   const [inviteLink, setInviteLink] = useState("");
   const [copied, setCopied] = useState(false);
@@ -391,15 +391,6 @@ export default function FriendsPage({ meals, onSaveRecipe, inviteCode, currentUs
     ));
   };
 
-  const saveDisplayName = (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    runAction(() => updateProfile.mutate(
-      { data: { displayName: (displayNameDraft ?? "").trim() } },
-      { onSuccess: () => { setDisplayNameDraft(null); setFeedback("Your display name is saved."); void queryClient.invalidateQueries({ queryKey: getGetFriendProfileQueryKey() }); },
-        onError: (error) => setErrorMessage(friendlyError(error)) },
-    ));
-  };
-
   const challengeCopy = (type: string) =>
     type === "no-waste-week" ? "Use what’s already in the fridge this week." : "Make something from the pantry shelf.";
   const challengesLoading = challengesQuery.isLoading;
@@ -441,13 +432,7 @@ export default function FriendsPage({ meals, onSaveRecipe, inviteCode, currentUs
                   <div className="min-w-0"><p className="text-[10px] font-bold uppercase tracking-[.14em] text-primary">You’re here as</p><p className="mt-0.5 font-semibold [overflow-wrap:anywhere]">{profile.displayName} <span className="font-normal text-muted-foreground">@{profile.username}</span></p></div>
                   <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-secondary text-sm font-bold text-foreground">{profile.displayName.slice(0, 1).toUpperCase()}</span>
                 </div>
-                {displayNameDraft === null ? <button type="button" onClick={() => setDisplayNameDraft(profile.chosenDisplayName ?? "")} className="mt-2 text-xs font-semibold text-primary underline" data-testid="button-edit-display-name">{profile.chosenDisplayName ? "Change display name" : "Add a display name"}</button> : (
-                  <form onSubmit={saveDisplayName} className="mt-3">
-                    <label htmlFor="friend-display-name" className="text-xs font-semibold">Display name</label>
-                    <p className="mt-0.5 text-[11px] text-muted-foreground">What friends see next to @{profile.username}. Leave it empty to use your username.</p>
-                    <div className="mt-2 flex gap-2"><input id="friend-display-name" value={displayNameDraft} onChange={(event) => setDisplayNameDraft(event.target.value)} maxLength={40} autoComplete="nickname" placeholder="e.g. Lauren R." className="min-w-0 flex-1 rounded-xl border border-border bg-background px-3 py-2 text-sm outline-none focus:border-primary" data-testid="input-friend-display-name" /><Button type="submit" testId="button-save-display-name" disabled={updateProfile.isPending}>{updateProfile.isPending ? <LoaderCircle className="animate-spin" size={15} /> : <Check size={15} />}Save</Button><Button kind="quiet" testId="button-cancel-display-name" onClick={() => setDisplayNameDraft(null)}>Cancel</Button></div>
-                  </form>
-                )}
+                <Link href="/account" className="mt-2 inline-block text-xs font-semibold text-primary underline" data-testid="link-edit-display-name">{profile.chosenDisplayName ? "Change display name" : "Add a display name"}</Link>
               </div>
             )}
 
