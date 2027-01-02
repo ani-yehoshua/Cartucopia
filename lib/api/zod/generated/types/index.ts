@@ -73,6 +73,7 @@ export * from "./pantryPhotoInput.ts";
 export * from "./pantryPhotoInputMimeType.ts";
 export * from "./pantryPhotoInputScene.ts";
 export * from "./placeDinnerMatchInput.ts";
+export * from "./postRecipeShareInput.ts";
 export * from "./receiptLineItem.ts";
 export * from "./receiptPhotoInput.ts";
 export * from "./receiptPhotoInputMimeType.ts";

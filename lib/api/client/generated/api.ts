@@ -69,6 +69,7 @@ import type {
   MealSuggestionInput,
   PantryPhotoInput,
   PlaceDinnerMatchInput,
+  PostRecipeShareInput,
   ReceiptPhotoInput,
   ReceiptScanResult,
   RecipeLinkImport,
@@ -5455,6 +5456,107 @@ export const useToggleMealPostReaction = <
 > => {
   return useMutation(
     getToggleMealPostReactionMutationOptions(options),
+    queryClient,
+  );
+};
+
+export const getShareMealPostRecipeUrl = (postId: string) => {
+  return `/api/friends/posts/${postId}/share`;
+};
+
+/**
+ * @summary Send the recipe on a friend's meal post to one of your accepted friends
+ */
+export const shareMealPostRecipe = async (
+  postId: string,
+  postRecipeShareInput: PostRecipeShareInput,
+  options?: Parameters<typeof customFetch>[1],
+): Promise<RecipeShare> => {
+  return customFetch<RecipeShare>(getShareMealPostRecipeUrl(postId), {
+    ...options,
+    method: "POST",
+    headers: getHeaders(
+      { "Content-Type": "application/json" },
+      options?.headers,
+    ),
+    body: JSON.stringify(postRecipeShareInput),
+  });
+};
+
+export const getShareMealPostRecipeMutationKey = () =>
+  ["shareMealPostRecipe"] as const;
+
+export const getShareMealPostRecipeMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof shareMealPostRecipe>>,
+    TError,
+    ShareMealPostRecipeMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof shareMealPostRecipe>>,
+  TError,
+  ShareMealPostRecipeMutationVariables,
+  TContext
+> => {
+  const mutationKey = getShareMealPostRecipeMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof shareMealPostRecipe>>,
+    ShareMealPostRecipeMutationVariables
+  > = (props) => {
+    const { postId, data } = props ?? {};
+
+    return shareMealPostRecipe(postId, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type ShareMealPostRecipeMutationResult = NonNullable<
+  Awaited<ReturnType<typeof shareMealPostRecipe>>
+>;
+export type ShareMealPostRecipeMutationBody = BodyType<PostRecipeShareInput>;
+export type ShareMealPostRecipeMutationError = ErrorType<unknown>;
+export type ShareMealPostRecipeMutationVariables = {
+  postId: string;
+  data: BodyType<PostRecipeShareInput>;
+};
+
+/** @summary Send the recipe on a friend's meal post to one of your accepted friends */
+export const useShareMealPostRecipe = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof shareMealPostRecipe>>,
+      TError,
+      ShareMealPostRecipeMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof shareMealPostRecipe>>,
+  TError,
+  ShareMealPostRecipeMutationVariables,
+  TContext
+> => {
+  return useMutation(
+    getShareMealPostRecipeMutationOptions(options),
     queryClient,
   );
 };

@@ -33,6 +33,7 @@ import {
   useSaveSharedRecipe,
   useSearchFriendByUsername,
   useSendFriendRequest,
+  useShareMealPostRecipe,
   useShareRecipeWithFriend,
   useToggleMealPostReaction,
   useUnblockFriend,
@@ -42,6 +43,8 @@ import {
 import type { ContentReportInputKind, MealPostReactionInputEmoji } from "@/lib/api/client";
 import {
   ArrowUpRight,
+  Bookmark,
+  Send,
   Check,
   CheckCircle2,
   ChefHat,
@@ -83,14 +86,8 @@ type FriendsPageProps = {
   currentUserId: string;
 };
 
-const reactions = [
-  { value: "❤️", label: "Love", icon: <Heart size={13} /> },
-  { value: "😍", label: "Lovely", icon: <Sparkles size={13} /> },
-  { value: "👏", label: "Applause", icon: <Check size={13} /> },
-  { value: "🤤", label: "Tasty", icon: <Utensils size={13} /> },
-  { value: "✨", label: "Shine", icon: <Sparkles size={13} /> },
-  { value: "🙌", label: "Cheers", icon: <UsersRound size={13} /> },
-] as const;
+/** Posts have one reaction, a like (stored as the ❤️ reaction; older emoji reactions still count for nothing here). */
+const LIKE = "❤️" as MealPostReactionInputEmoji;
 /** Something a person can report or block from: a friend, a post, a comment or a shared recipe. */
 type SafetyTarget = {
   kind: ContentReportInputKind;
@@ -150,7 +147,7 @@ function SectionHeading({ eyebrow, title, note }: { eyebrow: string; title: stri
   );
 }
 
-type NoticeAt = "circle" | "post" | "feed" | "share" | "challenge";
+type NoticeAt = "circle" | "post" | "feed" | "share" | "challenge" | `post-${string}`;
 
 function Notice({ children, error = false }: { children: string; error?: boolean }) {
   return (
@@ -192,6 +189,9 @@ export default function FriendsPage({ meals, onSaveRecipe, inviteCode, currentUs
   const addComment = useAddMealPostComment();
   const toggleReaction = useToggleMealPostReaction();
   const shareRecipe = useShareRecipeWithFriend();
+  const sharePostRecipe = useShareMealPostRecipe();
+  const [sharingPostId, setSharingPostId] = useState("");
+  const [sharePostTo, setSharePostTo] = useState("");
   const saveShared = useSaveSharedRecipe();
   const createChallenge = useCreateFriendChallenge();
   const joinChallenge = useJoinFriendChallenge();
@@ -533,10 +533,33 @@ export default function FriendsPage({ meals, onSaveRecipe, inviteCode, currentUs
                     <Button type="submit" testId={`button-save-edit-meal-post-${post.id}`} disabled={updatePost.isPending}>{updatePost.isPending ? <LoaderCircle className="animate-spin" size={15} /> : <Check size={15} />}Save caption</Button>
                   </div>
                 </form> : post.caption && <p className="px-4 pt-3 text-sm leading-6">{post.caption}</p>}
-                <div className="flex flex-wrap gap-1.5 px-4 pb-2 pt-3">{reactions.map((reaction) => {
-                  const found = post.reactions.find((item) => item.emoji === reaction.value);
-                  return <button type="button" key={reaction.value} aria-label={`React ${reaction.label}`} aria-pressed={found?.reactedByMe ?? false} onClick={() => runAction(() => toggleReaction.mutate({ postId: post.id, data: { emoji: reaction.value as MealPostReactionInputEmoji } }, { onSuccess: refreshFeed, onError: (error) => setErrorMessage(friendlyError(error)) }), "feed")} className={cx("inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition hover:-translate-y-0.5", found?.reactedByMe ? "border-sunset-coral bg-sunset-coral-soft text-foreground" : "border-secondary bg-sunset-cream text-success")} data-testid={`button-react-${post.id}-${encodeURIComponent(reaction.value)}`}>{reaction.icon}<span>{found?.count ?? 0}</span></button>;
-                })}</div>
+                {(() => {
+                  const like = post.reactions.find((item) => item.emoji === LIKE);
+                  const liked = like?.reactedByMe ?? false;
+                  const recipe = post.recipe;
+                  const mine = post.authorUserId === currentUserId;
+                  const saved = Boolean(recipe && meals.some((meal) => meal.name.trim().toLowerCase() === recipe.name.trim().toLowerCase()));
+                  const shareTargets = acceptedFriends.filter((friend) => friend.userId !== post.authorUserId);
+                  const chip = "inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3.5 transition hover:-translate-y-0.5 disabled:opacity-55";
+                  return <>
+                    <div className="flex flex-wrap items-center gap-2 px-4 pb-2 pt-3" data-testid={`row-post-actions-${post.id}`}>
+                      <button type="button" aria-pressed={liked} aria-label={liked ? "Unlike" : "Like"} disabled={toggleReaction.isPending} onClick={() => runAction(() => toggleReaction.mutate({ postId: post.id, data: { emoji: LIKE } }, { onSuccess: refreshFeed, onError: (error) => setErrorMessage(friendlyError(error)) }), `post-${post.id}`)} className={cx(chip, liked ? "border-sunset-coral bg-sunset-coral-soft text-sunset-coral" : "border-border bg-card text-foreground")} data-testid={`button-like-${post.id}`}><Heart size={15} className={liked ? "fill-current" : ""} /><span className="text-xs font-semibold">{liked ? "Liked" : "Like"}{like?.count ? ` · ${like.count}` : ""}</span></button>
+                      {recipe && !mine && <button type="button" disabled={saved} onClick={() => { noticeAt.current = `post-${post.id}`; onSaveRecipe({ ...recipe, sharedBy: { username: post.authorUsername ?? post.authorDisplayName, displayName: post.authorDisplayName } } as Parameters<typeof onSaveRecipe>[0]); setFeedback(`${recipe.name} is in your Meals.`); }} className={cx(chip, "border-border bg-card text-foreground")} data-testid={`button-save-post-recipe-${post.id}`}>{saved ? <Check size={15} /> : <Bookmark size={15} />}<span className="text-xs font-semibold">{saved ? "Saved" : "Save recipe"}</span></button>}
+                      {recipe && <button type="button" aria-expanded={sharingPostId === post.id} onClick={() => { setSharingPostId((current) => current === post.id ? "" : post.id); setSharePostTo(""); }} className={cx(chip, sharingPostId === post.id ? "border-primary bg-primary/10 text-foreground" : "border-border bg-card text-foreground")} data-testid={`button-share-post-recipe-${post.id}`}><Send size={15} /><span className="text-xs font-semibold">Share</span></button>}
+                    </div>
+                    {recipe && sharingPostId === post.id && <div className="mx-4 mb-2 rounded-2xl bg-muted p-3" data-testid={`panel-share-post-recipe-${post.id}`}>
+                      {!shareTargets.length ? <p className="text-xs text-muted-foreground">Once another friend accepts your request, you can send them {recipe.name}.</p> : <>
+                        <label htmlFor={`share-post-${post.id}`} className="text-xs font-semibold">Send the {recipe.name} recipe to</label>
+                        <div className="mt-2 flex flex-col gap-2 sm:flex-row">
+                          <select id={`share-post-${post.id}`} value={sharePostTo} onChange={(event) => setSharePostTo(event.target.value)} className="min-w-0 flex-1 rounded-xl border border-border bg-background px-3 py-2.5 text-sm" data-testid={`select-share-post-recipe-${post.id}`}><option value="">Choose a friend</option>{shareTargets.map((friend) => <option key={friend.userId} value={friend.userId}>{friend.displayName} (@{friend.username})</option>)}</select>
+                          <Button testId={`button-send-post-recipe-${post.id}`} disabled={!sharePostTo || sharePostRecipe.isPending} onClick={() => runAction(() => sharePostRecipe.mutate({ postId: post.id, data: { recipientUserId: sharePostTo } }, { onSuccess: () => { const to = shareTargets.find((friend) => friend.userId === sharePostTo); setSharingPostId(""); setSharePostTo(""); setFeedback(`${recipe.name} is on its way to ${to?.displayName ?? "your friend"}.`); }, onError: (error) => setErrorMessage(friendlyError(error)) }), `post-${post.id}`)}>{sharePostRecipe.isPending ? <LoaderCircle className="animate-spin" size={15} /> : <Send size={15} />}Send</Button>
+                        </div>
+                        <p className="mt-2 text-[11px] text-muted-foreground">Just the recipe goes, not the photo.</p>
+                      </>}
+                    </div>}
+                    {notice?.at === `post-${post.id}` && <div className="mx-4 mb-2"><Notice error={notice.error}>{notice.text}</Notice></div>}
+                  </>;
+                })()}
                 {post.comments.length > 0 && <div className="space-y-2 border-t border-border px-4 py-3">{post.comments.map((comment) => {
                   const target: SafetyTarget = { kind: "comment", targetId: comment.id, userId: comment.authorUserId, name: comment.authorDisplayName, username: comment.authorUsername };
                   const canDelete = comment.authorUserId === currentUserId || post.authorUserId === currentUserId;

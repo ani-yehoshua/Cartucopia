@@ -7,6 +7,7 @@
  */
 import type { MealPostComment } from "./mealPostComment.ts";
 import type { MealPostReactionSummaryItem } from "./mealPostReactionSummaryItem.ts";
+import type { RecipeSnapshot } from "./recipeSnapshot.ts";
 
 export interface MealPost {
   id: string;
@@ -23,4 +24,6 @@ export interface MealPost {
   createdAt: Date;
   reactions: MealPostReactionSummaryItem[];
   comments: MealPostComment[];
+  /** A copy of the linked recipe, for Save and Share; null when the post has none. */
+  recipe: RecipeSnapshot | null;
 }

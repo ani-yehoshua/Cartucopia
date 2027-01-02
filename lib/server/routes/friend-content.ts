@@ -17,6 +17,9 @@ import {
   RequestMealPhotoUploadResponse,
   SaveSharedRecipeParams,
   SaveSharedRecipeResponse,
+  ShareMealPostRecipeBody,
+  ShareMealPostRecipeParams,
+  ShareMealPostRecipeResponse,
   ShareRecipeWithFriendBody,
   ShareRecipeWithFriendResponse,
   ToggleMealPostReactionBody,
@@ -40,7 +43,7 @@ import {
   type SharedRecipeSnapshot,
 } from "@/lib/server/db";
 import { createMealPhotoUpload, deleteMealPhoto, getMealPhotoInfo, signedMealPhotoUrl } from "@/lib/server/storage";
-import { canAccessUserContent, acceptedFriendIds, blockedUserIds, requireUserId } from "@/lib/server/friend-access";
+import { canAccessUserContent, acceptedFriendIds, blockedUserIds, isBlockedBetween, requireUserId } from "@/lib/server/friend-access";
 import { contentReportEmail, sendEmail } from "@/lib/server/email";
 import { displayNameFor } from "@/lib/server/friend-policy";
 
@@ -157,6 +160,7 @@ async function serializePosts(
       caption: post.caption,
       recipeId: post.recipeId,
       recipeName: post.recipeName,
+      recipe: post.recipe && post.recipeId ? recipeFromHouseholdState({ meals: [post.recipe] }, post.recipeId) : null,
       mediaUrl: mediaUrl(post.id),
       createdAt: post.createdAt,
       reactions: postReactions,
@@ -270,6 +274,7 @@ export const createMealPost = route(async (req, res): Promise<void> => {
         caption,
         recipeId: recipe?.id ?? null,
         recipeName: recipe?.name ?? null,
+        recipe,
       })
       .returning();
     await tx
@@ -658,6 +663,52 @@ export const toggleMealPostReaction = route(async (req, res): Promise<void> => {
   }
   res.json(ToggleMealPostReactionResponse.parse({
     reactions: await reactionSummary(post.id, userId),
+  }));
+});
+
+/**
+ * Passes the recipe on a visible meal post to one of the sender's accepted
+ * friends, as an ordinary recipe share from the sender. Only the recipe goes,
+ * never the photo, and never to someone the post's author has blocked.
+ */
+export const shareMealPostRecipe = route(async (req, res): Promise<void> => {
+  const userId = requireUserId(req, res);
+  if (!userId) return;
+  const params = ShareMealPostRecipeParams.safeParse(req.params);
+  const parsed = ShareMealPostRecipeBody.safeParse(req.body);
+  if (!params.success || !parsed.success) {
+    res.status(400).json({ error: "Choose a friend to send it to." });
+    return;
+  }
+  const post = await postVisibleToUser(params.data.postId, userId);
+  const recipe = post?.recipe && post.recipeId ? recipeFromHouseholdState({ meals: [post.recipe] }, post.recipeId) : null;
+  if (!post || !recipe) {
+    res.status(404).json({ error: "That recipe isn't available to share." });
+    return;
+  }
+  const recipientUserId = parsed.data.recipientUserId;
+  if (recipientUserId === userId || !(await canAccessUserContent(userId, recipientUserId)) ||
+      (recipientUserId !== post.authorUserId && await isBlockedBetween(post.authorUserId, recipientUserId))) {
+    res.status(403).json({ error: "You can only share recipes with accepted friends." });
+    return;
+  }
+  const [share] = await db
+    .insert(recipeSharesTable)
+    .values({ senderUserId: userId, recipientUserId, recipe })
+    .returning();
+  const [sender] = await db.select().from(usersTable).where(eq(usersTable.id, userId)).limit(1);
+  if (!sender) {
+    res.status(404).json({ error: "Your account profile could not be found." });
+    return;
+  }
+  res.status(201).json(ShareMealPostRecipeResponse.parse({
+    id: share.id,
+    senderUserId: sender.id,
+    senderUsername: sender.username,
+    senderDisplayName: displayNameFor(sender),
+    recipe: share.recipe,
+    createdAt: share.createdAt,
+    savedAt: share.savedAt,
   }));
 });
 

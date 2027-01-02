@@ -104,6 +104,8 @@ export const mealPostsTable = pgTable(
     caption: varchar("caption", { length: 500 }).notNull().default(""),
     recipeId: varchar("recipe_id", { length: 120 }),
     recipeName: varchar("recipe_name", { length: 120 }),
+    // A copy of the linked recipe at posting time, so friends can save or pass it on.
+    recipe: jsonb("recipe").$type<SharedRecipeSnapshot>(),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),

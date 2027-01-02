@@ -1433,6 +1433,22 @@ export const CreateMealPostResponse = zod.object({
       createdAt: zod.coerce.date(),
     }),
   ),
+  recipe: zod
+    .union([
+      zod.object({
+        id: zod.string(),
+        name: zod.string(),
+        category: zod.string(),
+        description: zod.string(),
+        ingredients: zod.array(zod.string()),
+        prepMinutes: zod.int(),
+        instructions: zod.array(zod.string()),
+      }),
+      zod.null(),
+    ])
+    .describe(
+      "A copy of the linked recipe, for Save and Share; null when the post has none.",
+    ),
 });
 
 /**
@@ -1477,6 +1493,22 @@ export const UpdateMealPostResponse = zod.object({
       createdAt: zod.coerce.date(),
     }),
   ),
+  recipe: zod
+    .union([
+      zod.object({
+        id: zod.string(),
+        name: zod.string(),
+        category: zod.string(),
+        description: zod.string(),
+        ingredients: zod.array(zod.string()),
+        prepMinutes: zod.int(),
+        instructions: zod.array(zod.string()),
+      }),
+      zod.null(),
+    ])
+    .describe(
+      "A copy of the linked recipe, for Save and Share; null when the post has none.",
+    ),
 });
 
 /**
@@ -1524,6 +1556,22 @@ export const GetFriendsFeedResponse = zod.object({
           createdAt: zod.coerce.date(),
         }),
       ),
+      recipe: zod
+        .union([
+          zod.object({
+            id: zod.string(),
+            name: zod.string(),
+            category: zod.string(),
+            description: zod.string(),
+            ingredients: zod.array(zod.string()),
+            prepMinutes: zod.int(),
+            instructions: zod.array(zod.string()),
+          }),
+          zod.null(),
+        ])
+        .describe(
+          "A copy of the linked recipe, for Save and Share; null when the post has none.",
+        ),
     }),
   ),
   recipeShares: zod.array(
@@ -1613,6 +1661,35 @@ export const ToggleMealPostReactionResponse = zod.object({
       reactedByMe: zod.boolean(),
     }),
   ),
+});
+
+/**
+ * @summary Send the recipe on a friend's meal post to one of your accepted friends
+ */
+export const ShareMealPostRecipeParams = zod.object({
+  postId: zod.uuid(),
+});
+
+export const ShareMealPostRecipeBody = zod.object({
+  recipientUserId: zod.string(),
+});
+
+export const ShareMealPostRecipeResponse = zod.object({
+  id: zod.uuid(),
+  senderUserId: zod.string(),
+  senderUsername: zod.string().nullable(),
+  senderDisplayName: zod.string(),
+  recipe: zod.object({
+    id: zod.string(),
+    name: zod.string(),
+    category: zod.string(),
+    description: zod.string(),
+    ingredients: zod.array(zod.string()),
+    prepMinutes: zod.int(),
+    instructions: zod.array(zod.string()),
+  }),
+  createdAt: zod.coerce.date(),
+  savedAt: zod.coerce.date().nullable(),
 });
 
 /**

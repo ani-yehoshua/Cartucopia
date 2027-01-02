@@ -775,6 +775,16 @@ export interface MealPostComment {
   createdAt: string;
 }
 
+export interface RecipeSnapshot {
+  id: string;
+  name: string;
+  category: string;
+  description: string;
+  ingredients: string[];
+  prepMinutes: number;
+  instructions: string[];
+}
+
 export interface MealPost {
   id: string;
   authorUserId: string;
@@ -790,6 +800,8 @@ export interface MealPost {
   createdAt: string;
   reactions: MealPostReactionSummaryItem[];
   comments: MealPostComment[];
+  /** A copy of the linked recipe, for Save and Share; null when the post has none. */
+  recipe: RecipeSnapshot | null;
 }
 
 export interface MealPostCommentInput {
@@ -820,14 +832,8 @@ export interface MealPostReactionSummary {
   reactions: MealPostReactionSummaryItem[];
 }
 
-export interface RecipeSnapshot {
-  id: string;
-  name: string;
-  category: string;
-  description: string;
-  ingredients: string[];
-  prepMinutes: number;
-  instructions: string[];
+export interface PostRecipeShareInput {
+  recipientUserId: string;
 }
 
 export interface RecipeShareInput {

@@ -1197,6 +1197,31 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/MealPostReactionSummary"
+  /friends/posts/{postId}/share:
+    post:
+      tags: [friends]
+      operationId: shareMealPostRecipe
+      summary: Send the recipe on a friend's meal post to one of your accepted friends
+      parameters:
+        - name: postId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PostRecipeShareInput"
+      responses:
+        "201":
+          description: Recipe share created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RecipeShare"
   /friends/recipe-shares:
     post:
       tags: [friends]
@@ -2083,7 +2108,12 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/MealPostComment"
-      required: [id, authorUserId, authorUsername, authorDisplayName, caption, recipeId, recipeName, mediaUrl, createdAt, reactions, comments]
+        recipe:
+          description: A copy of the linked recipe, for Save and Share; null when the post has none.
+          oneOf:
+            - $ref: "#/components/schemas/RecipeSnapshot"
+            - type: "null"
+      required: [id, authorUserId, authorUsername, authorDisplayName, caption, recipeId, recipeName, recipe, mediaUrl, createdAt, reactions, comments]
     MealPostCommentInput:
       type: object
       properties:
@@ -2158,6 +2188,12 @@ components:
           items:
             type: string
       required: [id, name, category, description, ingredients, prepMinutes, instructions]
+    PostRecipeShareInput:
+      type: object
+      properties:
+        recipientUserId:
+          type: string
+      required: [recipientUserId]
     RecipeShareInput:
       type: object
       properties:
