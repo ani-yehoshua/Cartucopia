@@ -2,7 +2,7 @@
 
 import { webOrigin } from '@/lib/platform';
 import { MealPhotoField, mealPhotoSrc } from '@/components/meal-photo-field';
-import { type FormEvent, type MouseEvent as ReactMouseEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type FormEvent, type MouseEvent as ReactMouseEvent, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { useSwipeCard } from '@/lib/swipe-card';
 import { pantryCount, takeSome } from '@/lib/pantry-count';
@@ -1461,29 +1461,89 @@ function StoreLists({data,setData,onScanReceipt}:{data:AppData;setData:(d:AppDat
   const receiptInvalid=receiptTotal.trim()!==''&&(!Number.isFinite(Number(receiptTotal))||Number(receiptTotal)<0);
   const saveTrip=()=>{if(!tripStore||receiptInvalid)return;setData(recordTrip(data,basketAt(tripStore),receiptTotal));setTripStore(null);setReceiptTotal('');};
 
-  // Drag to reorder: the grip follows the finger and the rows reshuffle under it.
-  const [drag,setDrag]=useState<{store:string;id:string;order:string[]}|null>(null);
+  // Drag to reorder, like a notes app: pick a row up by its grip and a lifted copy
+  // follows the finger while the others slide to make room. A buzz on pick-up and
+  // drop, a light tick each time it passes a row. Near the top or bottom of the
+  // screen the page scrolls along.
+  const [drag,setDrag]=useState<{store:string;id:string;order:string[];y:number;grab:number;left:number;width:number;height:number}|null>(null);
+  const dragRef=useRef(drag);
+  useEffect(()=>{dragRef.current=drag;},[drag]);
+  const pointerY=useRef(0);
   const listRefs=useRef(new Map<string,HTMLUListElement>());
+  const buzz=(ms:number)=>{if('vibrate' in navigator&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches)navigator.vibrate(ms);};
   const orderFor=(store:string,storeItems:GroceryChoice[])=>{
     if(drag?.store!==store)return storeItems;
     const byId=new Map(storeItems.map(g=>[g.id,g]));
     return drag.order.map(id=>byId.get(id)).filter((g):g is GroceryChoice=>Boolean(g));
   };
+  const placeRef=useRef((clientY:number)=>{void clientY;});
+  const place=(clientY:number)=>{
+    const current=dragRef.current;if(!current)return;
+    pointerY.current=clientY;
+    const rows=[...(listRefs.current.get(current.store)?.querySelectorAll<HTMLElement>('[data-row-id]')??[])];
+    const others=rows.filter(row=>row.dataset.rowId!==current.id);
+    let index=others.findIndex(row=>{const box=row.getBoundingClientRect();return clientY<box.top+box.height/2;});
+    if(index<0)index=others.length;
+    const order=others.map(row=>row.dataset.rowId!);order.splice(index,0,current.id);
+    const moved=order.join()!==current.order.join();
+    if(moved)buzz(8);
+    const next={...current,y:clientY,order:moved?order:current.order};
+    dragRef.current=next;setDrag(next);
+  };
   const startDrag=(event:React.PointerEvent<HTMLButtonElement>,store:string,id:string,storeItems:GroceryChoice[])=>{
     event.preventDefault();
-    try{event.currentTarget.setPointerCapture(event.pointerId);}catch{/* synthetic pointers can't be captured */}
-    setDrag({store,id,order:storeItems.map(g=>g.id)});
+    const box=event.currentTarget.closest<HTMLElement>('[data-row-id]')?.getBoundingClientRect();
+    if(!box)return;
+    pointerY.current=event.clientY;
+    buzz(30);
+    const next={store,id,order:storeItems.map(g=>g.id),y:event.clientY,grab:event.clientY-box.top,left:box.left,width:box.width,height:box.height};
+    dragRef.current=next;setDrag(next);
   };
-  const moveDrag=(event:React.PointerEvent<HTMLButtonElement>)=>{
-    if(!drag)return;
-    const rows=[...(listRefs.current.get(drag.store)?.querySelectorAll<HTMLElement>('[data-row-id]')??[])];
-    const others=rows.filter(row=>row.dataset.rowId!==drag.id);
-    let index=others.findIndex(row=>{const box=row.getBoundingClientRect();return event.clientY<box.top+box.height/2;});
-    if(index<0)index=others.length;
-    const order=others.map(row=>row.dataset.rowId!);order.splice(index,0,drag.id);
-    if(order.join()!==drag.order.join())setDrag({...drag,order});
+  const finishRef=useRef(()=>{});
+  const finish=()=>{
+    const current=dragRef.current;if(!current)return;
+    dragRef.current=null;setDrag(null);buzz(30);
+    setData({...data,groceries:reorderWithin(data.groceries,current.order)});
   };
-  const endDrag=()=>{if(!drag)return;const order=drag.order;setDrag(null);setData({...data,groceries:reorderWithin(data.groceries,order)});};
+  // The window listeners call the latest versions of these.
+  useEffect(()=>{placeRef.current=place;finishRef.current=finish;});
+  const dragging=Boolean(drag);
+  useEffect(()=>{
+    if(!dragging)return;
+    // Listen on the window: the carried row moves in the page, so it can't hold on to the pointer itself.
+    const move=(event:PointerEvent)=>{event.preventDefault();placeRef.current(event.clientY);};
+    const end=()=>finishRef.current();
+    const stopTouch=(event:TouchEvent)=>event.preventDefault();
+    let frame=0;
+    const edgeScroll=()=>{
+      const y=pointerY.current;const edge=72;
+      const speed=y<edge?-(edge-y)/4:y>window.innerHeight-edge?(y-(window.innerHeight-edge))/4:0;
+      if(speed){window.scrollBy(0,speed);placeRef.current(y);}
+      frame=requestAnimationFrame(edgeScroll);
+    };
+    frame=requestAnimationFrame(edgeScroll);
+    window.addEventListener('pointermove',move,{passive:false});
+    window.addEventListener('pointerup',end);
+    window.addEventListener('pointercancel',end);
+    window.addEventListener('touchmove',stopTouch,{passive:false});
+    return()=>{cancelAnimationFrame(frame);window.removeEventListener('pointermove',move);window.removeEventListener('pointerup',end);window.removeEventListener('pointercancel',end);window.removeEventListener('touchmove',stopTouch);};
+  },[dragging]);
+  const carriedItem=drag?data.groceries.find(g=>g.id===drag.id):undefined;
+  // Rows slide to their new place instead of jumping (each one starts where it was and glides over).
+  const rowTops=useRef(new Map<string,number>());
+  const orderKey=drag?.order.join()??'';
+  useLayoutEffect(()=>{
+    const list=drag?listRefs.current.get(drag.store):undefined;
+    if(!list){rowTops.current.clear();return;}
+    for(const row of list.querySelectorAll<HTMLElement>('[data-row-id]')){
+      const id=row.dataset.rowId!;const top=row.getBoundingClientRect().top;const before=rowTops.current.get(id);
+      rowTops.current.set(id,top);
+      if(before===undefined||before===top||window.matchMedia('(prefers-reduced-motion: reduce)').matches)continue;
+      row.animate([{transform:`translateY(${before-top}px)`},{transform:'translateY(0)'}],{duration:160,easing:'cubic-bezier(.2,.8,.25,1)'});
+    }
+  // Runs when the order changes while carrying; drag itself is read for the store.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[orderKey]);
   const nudge=(storeItems:GroceryChoice[],id:string,by:number)=>{
     const order=storeItems.map(g=>g.id);const from=order.indexOf(id);const to=from+by;
     if(from<0||to<0||to>=order.length)return;
@@ -1504,8 +1564,11 @@ function StoreLists({data,setData,onScanReceipt}:{data:AppData;setData:(d:AppDat
       return <div key={store} className="overflow-hidden rounded-2xl border border-border/70" data-testid={`list-store-${slug(store)}`}>
       <button type="button" aria-expanded={open} onClick={()=>setClosed(current=>{const next=new Set(current);if(next.has(store))next.delete(store);else next.add(store);return next;})} className="flex w-full items-center justify-between gap-3 bg-muted/40 px-4 py-3 text-left" data-testid={`button-list-toggle-${slug(store)}`}><span className="serif text-[20px] leading-tight">{store}</span><span className="flex items-center gap-2 text-[12px] font-semibold text-muted-foreground">{storeItems.length?`${needed.length} to get${priced.length?` · $${priced.reduce((sum,g)=>sum+(knownCost(g)??0),0).toFixed(2)}${priced.length<needed.length?'+':''}`:''}`:'Empty'}<ChevronDown size={15} className={`transition ${open?'rotate-180':''}`}/></span></button>
       {open&&<div className="px-3 pb-3">
-        {shown.length>0&&<ul ref={element=>{if(element)listRefs.current.set(store,element);else listRefs.current.delete(store);}} className="divide-y divide-border/50">{shown.map(g=>{const done=!isNeeded(g);const price=knownCost(g);const dragging=drag?.id===g.id;return <li key={g.id} data-row-id={g.id} className={`flex items-center gap-2 py-2 transition-colors ${dragging?'relative z-10 rounded-xl bg-sunset-sun-soft shadow-md':''} ${done&&!dragging?'opacity-60':''}`} data-testid={`row-list-item-${g.id}`}>
-          <button type="button" aria-label={`Drag to move ${g.name}. Arrow keys move it too`} onPointerDown={event=>startDrag(event,store,g.id,storeItems)} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={endDrag} onKeyDown={event=>{if(event.key==='ArrowUp'){event.preventDefault();nudge(storeItems,g.id,-1);}if(event.key==='ArrowDown'){event.preventDefault();nudge(storeItems,g.id,1);}}} className="grid h-8 w-6 shrink-0 cursor-grab touch-none place-items-center text-muted-foreground/70 active:cursor-grabbing" data-testid={`handle-list-item-${g.id}`}><GripVertical size={16}/></button>
+        {shown.length>0&&<ul ref={element=>{if(element)listRefs.current.set(store,element);else listRefs.current.delete(store);}} className="divide-y divide-border/50">{shown.map(g=>{const done=!isNeeded(g);const price=knownCost(g);
+          // Where the carried row will land: an empty slot the same size.
+          if(drag?.id===g.id)return <li key={g.id} data-row-id={g.id} aria-hidden="true" className="py-1" data-testid={`row-list-placeholder-${g.id}`}><div className="rounded-xl border-2 border-dashed border-sunset-sun bg-sunset-sun-soft/60" style={{height:Math.max(24,drag.height-8)}}/></li>;
+          return <li key={g.id} data-row-id={g.id} className={`flex items-center gap-2 py-2 ${done?'opacity-60':''}`} data-testid={`row-list-item-${g.id}`}>
+          <button type="button" aria-label={`Drag to move ${g.name}. Arrow keys move it too`} onPointerDown={event=>startDrag(event,store,g.id,storeItems)} onKeyDown={event=>{if(event.key==='ArrowUp'){event.preventDefault();nudge(storeItems,g.id,-1);}if(event.key==='ArrowDown'){event.preventDefault();nudge(storeItems,g.id,1);}}} className="grid h-8 w-6 shrink-0 cursor-grab touch-none place-items-center text-muted-foreground/70 active:cursor-grabbing" data-testid={`handle-list-item-${g.id}`}><GripVertical size={16}/></button>
           <button type="button" role="checkbox" aria-checked={done} onClick={()=>toggle(g)} aria-label={done?`${g.name}: ticked off. Tap if you need it`:`${g.name}: still needed. Tap to tick it off`} className={`grid h-6 w-6 shrink-0 place-items-center rounded-full border ${done?'border-primary bg-primary text-primary-foreground':'border-border bg-background text-transparent'}`} data-testid={`checkbox-list-item-${g.id}`}><Check size={13}/></button>
           <div className="min-w-0 flex-1"><EditableName value={g.name} onSave={name=>update(g.id,{name})} className={`text-[15px] font-semibold leading-snug ${done?'text-muted-foreground line-through':''}`} testId={`name-list-item-${g.id}`}/></div>
           {price!==undefined&&<span className="shrink-0 text-[12px] font-semibold tabular-nums text-muted-foreground" title="From your last receipt">${price.toFixed(2)}</span>}
@@ -1515,6 +1578,12 @@ function StoreLists({data,setData,onScanReceipt}:{data:AppData;setData:(d:AppDat
         {basket.length>0&&<button type="button" onClick={()=>{setReceiptTotal('');setTripStore(store);}} className="bouncy mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-full bg-sunset-sun-soft font-semibold text-sunset-denim" data-testid={`button-done-shopping-${slug(store)}`}><CheckCircle2 size={16}/><span className="text-[13px]">Done at {store} · record {basket.length} {basket.length===1?'thing':'things'}</span></button>}
       </div>}
     </div>;})}</div>
+    {drag&&carriedItem&&<BodyPortal><div aria-hidden="true" className="pointer-events-none fixed z-[70] flex items-center gap-2 rounded-xl border border-border bg-card px-1 opacity-95 shadow-[0_18px_40px_rgba(30,47,79,.24)]" style={{top:drag.y-drag.grab,left:drag.left,width:drag.width,height:drag.height,transform:'scale(1.03) rotate(-1deg)'}} data-testid="row-list-carried">
+      <span className="grid h-8 w-6 shrink-0 place-items-center text-primary"><GripVertical size={16}/></span>
+      <span className={`grid h-6 w-6 shrink-0 place-items-center rounded-full border ${!isNeeded(carriedItem)?'border-primary bg-primary text-primary-foreground':'border-border bg-background text-transparent'}`}><Check size={13}/></span>
+      <span className={`min-w-0 flex-1 truncate text-[15px] font-semibold ${!isNeeded(carriedItem)?'text-muted-foreground line-through':''}`}>{carriedItem.name}</span>
+      {knownCost(carriedItem)!==undefined&&<span className="shrink-0 pr-2 text-[12px] font-semibold tabular-nums text-muted-foreground">${knownCost(carriedItem)!.toFixed(2)}</span>}
+    </div></BodyPortal>}
     {undo&&<div role="status" className="mt-3 flex items-center justify-between gap-3 rounded-2xl bg-muted px-4 py-2.5 text-[13px]"><span>{undo.message}</span><button type="button" onClick={()=>{setData({...data,groceries:undo.groceries});setUndo(null);}} className="font-semibold text-primary" data-testid="button-lists-undo">Undo</button></div>}
     <button type="button" aria-expanded={settingsOpen} onClick={()=>setSettingsOpen(!settingsOpen)} className="mt-4 flex w-full items-center justify-between rounded-2xl px-1 py-2 text-left text-muted-foreground" data-testid="button-lists-settings"><span className="text-[13px] font-semibold">Stores, errand route and weekly budget</span><ChevronDown size={15} className={`transition ${settingsOpen?'rotate-180':''}`}/></button>
     {settingsOpen&&<div className="mt-2 space-y-3">
